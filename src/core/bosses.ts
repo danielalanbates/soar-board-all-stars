@@ -75,9 +75,10 @@ export const BOSSES: Record<BossKind, { name: string; y: number; sway: number; p
   },
 };
 
-export function makeBoss(kind: BossKind, players: number, level = 0): Boss {
+/** `power` is the average number of upgrades the squad carries, so a strong squad meets a tougher boss. */
+export function makeBoss(kind: BossKind, players: number, level = 0, power = 0): Boss {
   const spec = BOSSES[kind];
-  const scale = (1 + 0.62 * (players - 1)) * (1 + 0.1 * level);
+  const scale = (1 + 0.62 * (players - 1)) * (1 + 0.1 * level) * (1 + 0.035 * power);
   const parts: BossPart[] = spec.parts.map(([k, dx, dy, r, hp]) => ({
     kind: k,
     dx,

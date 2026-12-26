@@ -1,7 +1,8 @@
 // Copyright (c) 2026 Daniel Bates / Bates LLC. All rights reserved.
 // Every aircraft, boss and pickup is original vector art, painted once into a cache.
 import { PLAYER_COLORS, PLAYER_DARK } from '../core/const.ts';
-import type { BossKind, EnemyKind, PickupKind } from '../core/types.ts';
+import type { BossKind, EnemyKind, Loadout, PickupKind } from '../core/types.ts';
+import { newLoadout, UPGRADE_KEYS, upgradeCount } from '../core/upgrades.ts';
 import { canvas, chamfer, disc, fillStroke, linear, mirror, oval, poly, radial, seam, text } from './draw.ts';
 import type { Ctx } from './draw.ts';
 
@@ -46,11 +47,55 @@ function roundel(g: Ctx, x: number, y: number, r: number, ring: string, center: 
   disc(g, x, y, r * 0.34, center);
 }
 
-/** The player's arrow: a swept delta fighter, nose up. */
-function playerShip(slot: number): Sprite {
+/** Exhaust positions, shared with the flames the renderer draws. */
+export function engines(l: Loadout): [number, number][] {
+  const out: [number, number][] = [[0, 74]];
+  if (l.rate >= 2) out.push([-20, 72], [20, 72]);
+  if (l.rate >= 4) out.push([-36, 66], [36, 66]);
+  return out;
+}
+
+/** Where the wing's leading edge sits at a given distance from the centre line. */
+const wingEdge = (x: number): number => -12 + ((x - 14) / 48) * 46;
+
+const steel = (g: Ctx, x0: number, x1: number): CanvasGradient =>
+  linear(g, x0, 0, x1, 0, [[0, '#f2f5fa'], [0.45, '#9aa7ba'], [1, '#4a5566']]);
+
+function orb(g: Ctx, x: number, y: number, r: number, color: string): void {
+  disc(g, x, y, r, radial(g, x, y, 0, r, [[0, '#ffffff'], [0.45, color], [1, 'rgba(10,20,40,0.9)']]));
+}
+
+/**
+ * The player's arrow: a swept delta fighter, nose up. Every upgrade it carries
+ * is bolted on where it can be seen.
+ */
+function playerShip(slot: number, l: Loadout): Sprite {
   const color = PLAYER_COLORS[slot];
   const dark = PLAYER_DARK[slot];
-  return sprite(140, 150, (g) => {
+  const earned = upgradeCount(l);
+  return sprite(220, 210, (g) => {
+    // A well-armed ship grows longer wings, then forward canards.
+    if (earned >= 6) {
+      mirror(g, [0, 22, 56, 28, 94, 52, 94, 64, 58, 48, 0, 44]);
+      fillStroke(g, skin(g, 190, color, color, dark));
+      for (const s of [-1, 1]) seam(g, [s * 58, 30, s * 93, 53], 'rgba(255,255,255,0.85)', 2);
+    }
+    if (earned >= 14) {
+      mirror(g, [0, -46, 10, -42, 36, -24, 36, -16, 8, -24]);
+      fillStroke(g, skin(g, 70, color, color, dark));
+      for (const s of [-1, 1]) seam(g, [s * 10, -42, s * 36, -24], 'rgba(255,255,255,0.85)', 1.8);
+    }
+    // rockets slung under the wings, noses ahead of the leading edge
+    for (const s of [-1, 1]) {
+      for (let i = 0; i < l.missiles; i++) {
+        const x = s * (24 + i * 14);
+        const nose = wingEdge(Math.abs(x)) - 26;
+        poly(g, [x - 4.5, nose + 11, x, nose, x + 4.5, nose + 11]);
+        fillStroke(g, '#e5484d', 'rgba(8,12,20,0.8)', 1.2);
+        chamfer(g, x - 4.5, nose + 11, 9, 34, 1.5);
+        fillStroke(g, '#f4f1e6', 'rgba(8,12,20,0.8)', 1.2);
+      }
+    }
     // wings
     mirror(g, [0, -26, 14, -12, 62, 34, 64, 46, 24, 40, 10, 48]);
     fillStroke(g, skin(g, 130, color, color, dark));
@@ -59,14 +104,39 @@ function playerShip(slot: number): Sprite {
     seam(g, [-14, -12, -62, 34], 'rgba(255,255,255,0.9)', 2.2);
     seam(g, [20, 8, 30, 40], 'rgba(0,0,0,0.3)');
     seam(g, [-20, 8, -30, 40], 'rgba(0,0,0,0.3)');
-    // wingtip cannons
-    for (const side of [-1, 1]) {
-      chamfer(g, side * 60 - 3, 16, 6, 34, 2);
-      fillStroke(g, '#c9d3df', 'rgba(8,12,20,0.8)', 1.4);
+    // gold stripes: one for each step of power
+    for (const s of [-1, 1]) {
+      for (let i = 0; i < l.power; i++) seam(g, [s * 16, -1 + i * 9, s * 54, 34 + i * 4], '#ffd54a', 3.5);
     }
+    // armor: plating along the leading edges at the second level
+    if (l.armor >= 2) {
+      for (const s of [-1, 1]) {
+        poly(g, [s * 16, -10, s * 62, 34, s * 60, 42, s * 14, 1]);
+        fillStroke(g, steel(g, s * 14, s * 62), '#1a2130', 1.6);
+        for (const k of [0.2, 0.5, 0.8]) disc(g, s * (15 + k * 45), -4 + k * 43, 1.6, '#1a2130');
+      }
+    }
+    // guns
+    const barrel = (x: number, top: number, width: number) => {
+      chamfer(g, x - width / 2, top, width, 36, 2);
+      fillStroke(g, '#c9d3df', 'rgba(8,12,20,0.85)', 1.4);
+      g.fillStyle = '#20252e';
+      g.fillRect(x - width / 2 - 1, top - 3, width + 2, 6);
+      // glowing coils: one for each step of fire rate
+      g.fillStyle = '#ffb02e';
+      for (let i = 0; i < l.rate; i++) g.fillRect(x - width / 2 - 2, top + 7 + i * 6, width + 4, 3);
+    };
+    const wingGuns = [[], [44], [46], [38, 58], [38, 58]][l.cannon - 1];
+    for (const x of wingGuns) for (const s of [-1, 1]) barrel(s * x, wingEdge(x) - 18, 7);
     // tail planes
     mirror(g, [0, 26, 10, 30, 28, 58, 26, 64, 8, 56]);
     fillStroke(g, dark);
+    // side boosters come with a faster gun cycle
+    for (const [x, y] of engines(l).slice(1)) {
+      chamfer(g, x - 6, y - 26, 12, 24, 3);
+      fillStroke(g, steel(g, x - 6, x + 6), 'rgba(8,12,20,0.85)', 1.4);
+    }
+    if (l.cannon % 2 === 1) barrel(0, -92, l.cannon === 5 ? 13 : 7);
     // fuselage
     mirror(g, [0, -70, 6, -54, 12, -28, 15, 6, 13, 40, 8, 60, 0, 62]);
     fillStroke(g, linear(g, -15, 0, 15, 0, [[0, '#ffffff'], [0.35, '#d5dfec'], [1, '#6f7f96']]));
@@ -75,14 +145,41 @@ function playerShip(slot: number): Sprite {
     fillStroke(g, color, 'rgba(8,12,20,0.7)', 1.4);
     mirror(g, [0, 4, 6, 14, 4, 46, 0, 52]);
     fillStroke(g, color, 'rgba(8,12,20,0.5)', 1);
+    if (l.armor >= 1) {
+      for (const s of [-1, 1]) {
+        poly(g, [s * 9, -14, s * 19, -6, s * 20, 34, s * 10, 44]);
+        fillStroke(g, steel(g, s * 9, s * 20), '#1a2130', 1.6);
+        for (const y of [-6, 12, 30]) disc(g, s * 14.5, y, 1.6, '#1a2130');
+      }
+    }
     canopy(g, 0, -20, 7.5, 18);
     // nozzle
     chamfer(g, -9, 58, 18, 10, 3);
     fillStroke(g, '#39424f');
-    for (const side of [-1, 1]) {
-      disc(g, side * 34, 27, 9.5, '#f4f1e6');
-      text(g, String(slot + 1), side * 34, 28, 14, dark, 'center', 900);
+    // magnet: a horseshoe on the spine that grows with each level
+    if (l.magnet > 0) {
+      const r = 5 + l.magnet * 1.6;
+      g.lineCap = 'butt';
+      g.beginPath();
+      g.moveTo(-r, 40);
+      g.lineTo(-r, 30);
+      g.arc(0, 30, r, Math.PI, 0);
+      g.lineTo(r, 40);
+      g.strokeStyle = '#8a6cff';
+      g.lineWidth = 4 + l.magnet;
+      g.stroke();
+      g.fillStyle = '#ff6a5a';
+      for (const s of [-1, 1]) g.fillRect(s * r - (4 + l.magnet) / 2, 38, 4 + l.magnet, 6);
     }
+    for (const side of [-1, 1]) {
+      disc(g, side * 30, 27, 9.5, '#f4f1e6');
+      text(g, String(slot + 1), side * 30, 28, 14, dark, 'center', 900);
+    }
+    // power also lights the nose
+    if (l.power > 0) orb(g, 0, -66, 3 + l.power * 1.7, '#ffc21a');
+    // shield emitters: wingtips, then tail, then nose
+    const emitters = [[64, 42], [27, 60], [13, -40]].slice(0, l.shield);
+    for (const [x, y] of emitters) for (const s of [-1, 1]) orb(g, s * x, y, 7, '#35a7ff');
   });
 }
 
@@ -323,15 +420,16 @@ function icon(g: Ctx, kind: PickupKind): void {
       mirror(g, [0, -17, 15, -11, 12, 7, 0, 18]);
       g.stroke();
       break;
-    case 'ammoCap':
-      for (const x of [-10, 0, 10]) {
-        g.beginPath();
-        g.moveTo(x - 3, 14);
-        g.lineTo(x - 3, -6);
-        g.quadraticCurveTo(x, -18, x + 3, -6);
-        g.lineTo(x + 3, 14);
-        g.closePath();
+    case 'power':
+      poly(g, [3, -19, -11, 3, -2, 3, -5, 19, 11, -5, 2, -5]);
+      g.fill();
+      break;
+    case 'armor':
+      for (const y of [-14, -3, 8]) {
+        chamfer(g, -14, y, 28, 8, 3);
         g.fill();
+        disc(g, 0, y + 4, 2, '#20304a');
+        g.fillStyle = '#ffffff';
       }
       break;
     case 'magnet':
@@ -369,13 +467,13 @@ function icon(g: Ctx, kind: PickupKind): void {
 }
 
 export const PICKUP_TINT: Record<PickupKind, string> = {
-  ammo: '#d8a63c',
   repair: '#e5484d',
   cannon: '#ff7a3c',
   rate: '#ffb02e',
   missiles: '#d94f8c',
+  power: '#d9a400',
+  armor: '#7f93b3',
   shield: '#35a7ff',
-  ammoCap: '#b98a3a',
   magnet: '#8a6cff',
   drones: '#2bc4b4',
   bombs: '#7b8494',
@@ -393,23 +491,7 @@ export function paintBadge(g: Ctx, kind: PickupKind, x: number, y: number, scale
 }
 
 function pickup(kind: PickupKind): Sprite {
-  return sprite(80, 80, (g) => {
-    if (kind === 'ammo') {
-      chamfer(g, -27, -20, 54, 42, 7);
-      fillStroke(g, linear(g, -27, -20, 27, 22, [[0, '#8f9b4e'], [1, '#39401c']]), '#f3e3a0', 2.5);
-      for (const x of [-14, 0, 14]) {
-        g.beginPath();
-        g.moveTo(x - 4.5, 14);
-        g.lineTo(x - 4.5, -4);
-        g.quadraticCurveTo(x, -18, x + 4.5, -4);
-        g.lineTo(x + 4.5, 14);
-        g.closePath();
-        fillStroke(g, linear(g, x - 5, 0, x + 5, 0, [[0, '#fff1b0'], [0.5, '#e0a934'], [1, '#8a5d10']]), 'rgba(40,24,0,0.8)', 1.2);
-      }
-    } else {
-      paintBadge(g, kind, 0, 0, 1.05);
-    }
-  });
+  return sprite(80, 80, (g) => paintBadge(g, kind, 0, 0, 1.15));
 }
 
 function zeppelin(): Sprite {
@@ -539,7 +621,9 @@ function leviathan(): Sprite {
 }
 
 export class Art {
-  players = [0, 1, 2, 3].map(playerShip);
+  /** Unarmed ships, for drones and the title screen. */
+  players = [0, 1, 2, 3].map((slot) => playerShip(slot, newLoadout()));
+  private fleet = new Map<string, Sprite>();
   enemies: Record<EnemyKind, Sprite> = {
     scout: scout(),
     fighter: fighter(),
@@ -561,6 +645,19 @@ export class Art {
   };
   ace = aceJet();
   private pickupCache = new Map<PickupKind, Sprite>();
+
+  /** A pilot's ship wearing its upgrades. Repainted only when the loadout changes. */
+  ship(slot: number, l: Loadout): Sprite {
+    const key = `${slot}:${UPGRADE_KEYS.map((k) => (k === 'bombs' ? '' : l[k])).join()}`;
+    let s = this.fleet.get(key);
+    if (!s) {
+      s = playerShip(slot, l);
+      this.fleet.set(key, s);
+      // Keep only the recent few so a long session does not pile up canvases.
+      if (this.fleet.size > 16) this.fleet.delete(this.fleet.keys().next().value!);
+    }
+    return s;
+  }
 
   pickup(kind: PickupKind): Sprite {
     let s = this.pickupCache.get(kind);

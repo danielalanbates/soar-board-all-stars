@@ -10,21 +10,22 @@ interface Spec {
   score: number;
   /** 1 small, 2 medium, 3 large: drives explosion size and drops. */
   size: number;
-  ammoChance: number;
+  /** Chance of leaving an upgrade crate behind. */
+  dropChance: number;
 }
 
 export const SPECS: Record<EnemyKind, Spec> = {
-  scout: { hp: 3, r: 34, score: 50, size: 1, ammoChance: 0.07 },
-  fighter: { hp: 8, r: 40, score: 100, size: 1, ammoChance: 0.12 },
-  jet: { hp: 7, r: 38, score: 130, size: 1, ammoChance: 0.12 },
-  bomber: { hp: 75, r: 78, score: 600, size: 3, ammoChance: 1 },
-  blimp: { hp: 130, r: 88, score: 900, size: 3, ammoChance: 1 },
-  heli: { hp: 38, r: 50, score: 350, size: 2, ammoChance: 0.6 },
-  drone: { hp: 2, r: 24, score: 40, size: 1, ammoChance: 0.04 },
-  mine: { hp: 5, r: 34, score: 60, size: 2, ammoChance: 0.08 },
-  missile: { hp: 3, r: 22, score: 80, size: 1, ammoChance: 0.05 },
-  stealth: { hp: 24, r: 52, score: 280, size: 2, ammoChance: 0.35 },
-  supply: { hp: 1, r: 80, score: 0, size: 3, ammoChance: 0 },
+  scout: { hp: 3, r: 34, score: 50, size: 1, dropChance: 0 },
+  fighter: { hp: 8, r: 40, score: 100, size: 1, dropChance: 0 },
+  jet: { hp: 7, r: 38, score: 130, size: 1, dropChance: 0 },
+  bomber: { hp: 75, r: 78, score: 600, size: 3, dropChance: 0.25 },
+  blimp: { hp: 130, r: 88, score: 900, size: 3, dropChance: 0.35 },
+  heli: { hp: 38, r: 50, score: 350, size: 2, dropChance: 0.05 },
+  drone: { hp: 2, r: 24, score: 40, size: 1, dropChance: 0 },
+  mine: { hp: 5, r: 34, score: 60, size: 2, dropChance: 0 },
+  missile: { hp: 3, r: 22, score: 80, size: 1, dropChance: 0 },
+  stealth: { hp: 24, r: 52, score: 280, size: 2, dropChance: 0.03 },
+  supply: { hp: 1, r: 80, score: 0, size: 3, dropChance: 0 },
 };
 
 export function makeEnemy(world: World, kind: EnemyKind, x: number, y: number): Enemy {
@@ -47,7 +48,8 @@ export function makeEnemy(world: World, kind: EnemyKind, x: number, y: number): 
     dur: 4,
     ax: x,
     ay: y,
-    fireCd: range(world.rng, 1.2, 3.5),
+    fireCd: range(world.rng, 0.4, 1.8),
+    shots: 0,
     timer: 0,
     heading: 0,
     flash: 0,
@@ -110,12 +112,24 @@ function tryFire(world: World, e: Enemy, dt: number): void {
       e.fireCd = 2.3 * pace;
       break;
     case 'scout':
-      if (world.levelIndex > 0 && world.rng() < 0.35) world.aimed(e.x, e.y + 20, target, speed * 0.8, 'orb');
-      e.fireCd = range(world.rng, 3, 6);
+      world.aimed(e.x, e.y + 20, target, speed * 0.7, 'orb');
+      e.fireCd = range(world.rng, 3.4, 5.6) * pace;
       break;
+    case 'drone':
+      // Six drones in ten carry a gun, so a swarm does not fill the sky.
+      if (e.seed > Math.PI * 0.8) {
+        world.aimed(e.x, e.y + 16, target, speed * 0.65, 'orb');
+        e.fireCd = range(world.rng, 3, 5) * pace;
+        break;
+      }
+      e.fireCd = 30;
+      return;
     default:
-      e.fireCd = 5;
+      e.fireCd = 30;
+      return;
   }
+  e.shots++;
+  world.events.push({ t: 'enemyShot', x: e.x, y: e.y });
 }
 
 export function updateEnemy(world: World, e: Enemy, dt: number): void {
@@ -250,7 +264,7 @@ export function updateEnemy(world: World, e: Enemy, dt: number): void {
     if (e.timer <= 0 && e.x > 160 && e.x < W - 160 && e.ax > 0) {
       world.dropCrate(e.x, e.y + 30);
       e.ax -= 1;
-      e.timer = 1400 / Math.abs(e.vx) / (world.playerCount + 1);
+      e.timer = (W - 320) / Math.abs(e.vx) / (world.playerCount + 1);
     }
     return;
   }

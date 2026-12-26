@@ -145,7 +145,7 @@ export function drawScreen(g: Ctx, v: View, art: Art): void {
       shade(g, 0.3);
       logo(g, W / 2, 130, 1.35);
       for (let i = 0; i < 4; i++) {
-        drawSprite(g, art.players[i], W / 2 + (i - 1.5) * 190, 520 + Math.sin(t * 2 + i) * 12, 0, 1.05);
+        drawSprite(g, art.ship(i, v.campaign.arrows[i].loadout), W / 2 + (i - 1.5) * 220, 520 + Math.sin(t * 2 + i) * 12, 0, 1.05);
       }
       if (v.notice) text(g, v.notice, W / 2, 990, 28, '#ffc86a', 'center', 700, 3);
       footer(g);
@@ -180,7 +180,7 @@ export function drawScreen(g: Ctx, v: View, art: Art): void {
       text(g, `MISSION ${(v.world?.levelIndex ?? 0) + 1}`, W / 2 - slide * 900, 420, 44, '#ffc86a', 'center', 900, 16);
       text(g, level.name.toUpperCase(), W / 2 + slide * 900, 510, 110, '#ffffff', 'center', 900, 10);
       text(g, level.subtitle, W / 2, 600, 36, '#c9daf5', 'center', 600);
-      text(g, 'Fly over crates to reload. Lift and reset your arrow, or tap your bomb, to clear the sky.', W / 2, 690, 27, '#ffffff', 'center', 600);
+      text(g, 'Fly over crates to upgrade your ship. Lift and reset your arrow, or tap your bomb, to clear the sky.', W / 2, 690, 27, '#ffffff', 'center', 600);
       break;
     }
     case 'paused':
@@ -198,9 +198,12 @@ export function drawScreen(g: Ctx, v: View, art: Art): void {
       const ships = v.world?.ships ?? [];
       ships.forEach((s, i) => {
         const cx = (W / ships.length) * (i + 0.5);
-        drawSprite(g, art.players[s.slot], cx - 150, 292, 0, 0.62);
+        drawSprite(g, art.ship(s.slot, v.campaign.arrows[s.slot].loadout), cx - 150, 290, 0, 0.66);
         text(g, `${PLAYER_NAMES[s.slot].toUpperCase()} ${s.slot + 1}`, cx - 90, 278, 34, PLAYER_COLORS[s.slot], 'left', 900, 3);
         text(g, `${s.score.toLocaleString('en-US')} pts   ${s.kills} down`, cx - 90, 312, 24, '#cddcf4', 'left', 600);
+        if (!v.widgets.some((w) => w.style === 'card' && w.owner === s.slot)) {
+          text(g, 'FULLY UPGRADED', cx, 615, 40, PLAYER_COLORS[s.slot], 'center', 900, 4);
+        }
       });
       break;
     }
@@ -214,7 +217,7 @@ export function drawScreen(g: Ctx, v: View, art: Art): void {
         chamfer(g, W / 2 - 430, y - 32, 860, 64, 16);
         fillStroke(g, 'rgba(9,16,34,0.9)', PLAYER_COLORS[s.slot], 3);
         text(g, `${i + 1}`, W / 2 - 390, y + 2, 40, '#ffffff', 'center', 900);
-        drawSprite(g, art.players[s.slot], W / 2 - 320, y, 0, 0.42);
+        drawSprite(g, art.ship(s.slot, s.loadout), W / 2 - 320, y, 0, 0.36);
         text(g, `${PLAYER_NAMES[s.slot].toUpperCase()} ${s.slot + 1}`, W / 2 - 270, y + 2, 34, PLAYER_COLORS[s.slot], 'left', 900, 2);
         text(g, `${s.score.toLocaleString('en-US')} pts`, W / 2 + 390, y + 2, 34, '#ffffff', 'right', 800);
       });
@@ -231,7 +234,7 @@ export function drawScreen(g: Ctx, v: View, art: Art): void {
     for (const seat of v.seats) {
       const pad = v.widgets.find((w) => w.id === `pad:${seat.slot}`);
       if (!pad) continue;
-      drawSprite(g, art.players[seat.slot], pad.x + pad.w / 2, pad.y + pad.h / 2 + Math.sin(t * 3 + seat.slot) * 8, seat.aim, 1.35);
+      drawSprite(g, art.ship(seat.slot, v.campaign.arrows[seat.slot].loadout), pad.x + pad.w / 2, pad.y + pad.h / 2 + Math.sin(t * 3 + seat.slot) * 8, seat.aim, 1.35);
     }
   }
 }

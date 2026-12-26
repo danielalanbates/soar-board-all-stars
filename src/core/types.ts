@@ -1,10 +1,10 @@
 // Copyright (c) 2026 Daniel Bates / Bates LLC. All rights reserved.
 
-export type UpgradeKey = 'cannon' | 'rate' | 'missiles' | 'shield' | 'ammoCap' | 'magnet' | 'drones' | 'bombs';
+export type UpgradeKey = 'cannon' | 'rate' | 'power' | 'missiles' | 'shield' | 'armor' | 'magnet' | 'drones' | 'bombs';
 
 export type Loadout = Record<UpgradeKey, number>;
 
-export type PickupKind = 'ammo' | 'repair' | UpgradeKey;
+export type PickupKind = 'repair' | UpgradeKey;
 
 export type EnemyKind =
   | 'scout' | 'fighter' | 'jet' | 'bomber' | 'blimp' | 'heli'
@@ -31,7 +31,6 @@ export interface Ship {
   vx: number;
   aim: number;
   loadout: Loadout;
-  ammo: number;
   hull: number;
   shield: number;
   shieldTimer: number;
@@ -46,7 +45,6 @@ export interface Ship {
   fireCd: number;
   missileCd: number;
   droneCd: number;
-  lowWarned: boolean;
   score: number;
   kills: number;
 }
@@ -58,7 +56,7 @@ export interface Bullet {
   vy: number;
   damage: number;
   owner: number;
-  kind: 'shot' | 'heavy' | 'missile' | 'reserve' | 'drone';
+  kind: 'shot' | 'heavy' | 'missile' | 'drone';
   life: number;
 }
 
@@ -90,6 +88,8 @@ export interface Enemy {
   ax: number;
   ay: number;
   fireCd: number;
+  /** Shots this enemy has fired. */
+  shots: number;
   timer: number;
   /** Drawing heading in radians, 0 points down the screen. */
   heading: number;
@@ -150,7 +150,7 @@ export interface Pickup {
 }
 
 export type SimEvent =
-  | { t: 'shot' | 'reserve' | 'dry' | 'lowAmmo' | 'playerHit' | 'shieldHit' | 'respawn' | 'bomb' | 'missile'; x: number; y: number; slot: number }
+  | { t: 'shot' | 'playerHit' | 'shieldHit' | 'respawn' | 'bomb' | 'missile'; x: number; y: number; slot: number }
   | { t: 'playerDown'; x: number; y: number; slot: number }
   | { t: 'pickup'; x: number; y: number; slot: number; kind: PickupKind }
   | { t: 'explosion'; x: number; y: number; size: number }

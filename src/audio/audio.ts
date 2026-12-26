@@ -2,11 +2,15 @@
 import { W } from '../core/const.ts';
 import type { SimEvent } from '../core/types.ts';
 import type { World } from '../core/world.ts';
+import { MUSIC_RATE, renderSong } from './music.ts';
+import type { TrackName } from './music.ts';
 import { LOOPS, RATE, SOUNDS } from './synth.ts';
 import type { LoopName, SoundName } from './synth.ts';
 
 /** Overall level at full volume. The default slider sits at half of this. */
 const CEILING = 0.55;
+/** Music sits under the effects. */
+const MUSIC_LEVEL = 0.34;
 
 interface Voice {
   gain: GainNode;
@@ -22,6 +26,9 @@ export class Audio {
   private live = new Map<SoundName, number>();
   private pending: SoundName[] = [];
   private volume = 0.5;
+  private songs = new Map<TrackName, AudioBuffer>();
+  private track: { name: TrackName; src: AudioBufferSourceNode; gain: GainNode } | null = null;
+  private musicOn = true;
 
   /** Browsers only start audio after a touch, click or key press. */
   unlock(): void {
@@ -76,6 +83,44 @@ export class Audio {
   setVolume(v: number): void {
     this.volume = v;
     if (this.master) this.master.gain.value = v * CEILING;
+  }
+
+  setMusic(on: boolean): void {
+    this.musicOn = on;
+  }
+
+  /** Renders a tune ahead of time, so it is ready when its moment comes. */
+  cue(name: TrackName): void {
+    if (!this.ctx || !this.musicOn || this.songs.has(name)) return;
+    const data = renderSong(name);
+    const buffer = this.ctx.createBuffer(1, data.length, MUSIC_RATE);
+    buffer.getChannelData(0).set(data);
+    this.songs.set(name, buffer);
+  }
+
+  /** Keeps the wanted tune looping, fading between tunes. Safe to call every frame. */
+  music(name: TrackName | null): void {
+    const ctx = this.ctx;
+    if (!ctx || ctx.state !== 'running' || !this.master) return;
+    const want = this.musicOn ? name : null;
+    if (want === (this.track?.name ?? null)) return;
+    const now = ctx.currentTime;
+    if (this.track) {
+      this.track.gain.gain.setTargetAtTime(0, now, 0.15);
+      this.track.src.stop(now + 0.9);
+      this.track = null;
+    }
+    if (!want) return;
+    this.cue(want);
+    const src = ctx.createBufferSource();
+    src.buffer = this.songs.get(want)!;
+    src.loop = true;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0, now);
+    gain.gain.linearRampToValueAtTime(MUSIC_LEVEL, now + 0.8);
+    src.connect(gain).connect(this.master);
+    src.start();
+    this.track = { name: want, src, gain };
   }
 
   suspend(): void {
@@ -147,14 +192,11 @@ export class Audio {
         case 'shot':
           this.play((['cannon1', 'cannon2', 'cannon3'] as const)[Math.floor(Math.random() * 3)], e.x, 0.2, [1, 1.07, 0.94, 1.13][e.slot] * vary, 0.045, 5);
           break;
-        case 'reserve':
-          this.play('reserve', e.x, 0.3, vary, 0.08);
-          break;
         case 'missile':
           this.play('missile', e.x, 0.25, vary, 0.2, 3);
           break;
         case 'enemyShot':
-          this.play('enemyGun', e.x, 0.25, vary * 0.9, 0.07, 4);
+          this.play('enemyGun', e.x, 0.2, vary * 0.9, 0.09, 3);
           break;
         case 'rocket':
           this.play('rocket', e.x, 0.4, vary, 0.15, 3);
@@ -181,14 +223,8 @@ export class Audio {
         case 'shieldHit':
           this.play('shield', e.x, 0.7, vary);
           break;
-        case 'dry':
-          this.play('dry', e.x, 0.8);
-          break;
-        case 'lowAmmo':
-          this.play('lowAmmo', e.x, 0.8);
-          break;
         case 'pickup':
-          this.play(e.kind === 'ammo' ? 'ammo' : e.kind === 'repair' ? 'repair' : 'upgrade', e.x, 0.8, vary);
+          this.play(e.kind === 'repair' ? 'repair' : 'upgrade', e.x, 0.8, vary);
           break;
         case 'bomb':
           this.play('smartBomb', e.x, 1);

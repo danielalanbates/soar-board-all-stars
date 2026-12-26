@@ -4,7 +4,7 @@
 import { H, W } from './const.ts';
 import { clamp } from './rng.ts';
 import type { PilotInput } from './types.ts';
-import { ammoMax } from './upgrades.ts';
+import { maxHull } from './upgrades.ts';
 import type { World } from './world.ts';
 
 export function botInput(world: World, slot: number): PilotInput {
@@ -28,10 +28,9 @@ export function botInput(world: World, slot: number): PilotInput {
   if (best === Infinity) for (const e of world.enemies) if (e.kind !== 'supply') look(e.x, e.y);
 
   // Go shopping when a crate is worth it.
-  const hungry = s.ammo < ammoMax(s.loadout) * 0.65;
   let crate = Infinity;
   for (const p of world.pickups) {
-    if (p.kind === 'ammo' && !hungry) continue;
+    if (p.kind === 'repair' && s.hull >= maxHull(s.loadout)) continue;
     if (p.y < 150) continue;
     const d = Math.hypot(p.x - s.x, p.y - s.y) + Math.abs(p.x - lane) * 0.3;
     if (d < crate && d < 1000) {

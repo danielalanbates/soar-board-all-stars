@@ -11,29 +11,37 @@ A four-pilot vertical shooter in the spirit of Galaga and Phoenix. Every pilot f
 - The squad shares a pool of reserve lives: 3 plus 3 per pilot. A pilot respawns from the pool. The mission fails when the pool is empty and every pilot is down.
 - A pilot parks after 1.5 seconds without input. A returning pilot warps back in over 1 second.
 
-## Ammunition
+## Upgrade crates
 
-- Each arrow has a magazine. Firing uses ammunition only when a target is in range. Guns hold fire when there is nothing to shoot.
-- The magazine holds `260 + 100 × magazine level` rounds.
-- Crates drift toward the nearest ship. The pull radius is `260 + 55 × magnet level`, and the pull strength rises as the crate gets closer. A crate gives 100 rounds. A crate can still be missed, so a pilot has to fly to it.
-- An empty magazine falls back to a weak reserve gun, so a pilot is never stuck with no way to shoot.
+- Guns never run out. They hold fire when there is nothing to shoot.
+- Supply planes drop one upgrade crate per pilot, or one per two pilots during a boss fight. Large enemies and boss parts sometimes leave one.
+- Crates drift toward the nearest ship. The pull radius is `260 + 55 × magnet level`, and the pull strength rises as the crate gets closer. A crate can still be missed, so a pilot has to fly to it.
+- A crate for an upgrade the pilot has already maxed gives a different one.
+- A damaged squad is sometimes sent a repair crate, which restores one hull pip.
 
 ## Upgrades
 
-Upgrades are chosen after each mission. Each pilot picks one from up to three offers. Upgrades stay with the arrow.
+Upgrades come from crates during a mission, and each pilot picks one more from up to three offers after it. Upgrades stay with the arrow, and each one is drawn on the ship.
 
-| Upgrade | Levels | Effect |
-|---|---|---|
-| Cannon | 1 to 5 | More barrels and wider fire. |
-| Fire rate | 0 to 4 | Guns cycle faster. |
-| Missiles | 0 to 3 | Seeking rockets. They use no ammunition. |
-| Shield | 0 to 3 | Absorbs hits and recharges. |
-| Magazine | 0 to 3 | Larger magazine. |
-| Magnet | 0 to 3 | Crates drift to the arrow sooner. |
-| Wingman | 0 to 2 | An escort drone fires alongside. |
-| Smart bombs | start 2, up to 5 | Bombs held in reserve. |
+| Upgrade | Levels | Effect | On the ship |
+|---|---|---|---|
+| Cannon | 1 to 5 | More barrels and wider fire. | Gun barrels. |
+| Fire rate | 0 to 4 | Guns cycle faster. | Glowing coils on the barrels, side boosters. |
+| Power | 0 to 3 | 20% more damage per level. | Gold wing stripes, a lit nose, larger rounds. |
+| Missiles | 0 to 3 | Seeking rockets. | Rockets under the wings. |
+| Shield | 0 to 3 | Absorbs hits and recharges. | Blue emitters on wingtips, tail and nose. |
+| Armor | 0 to 2 | One more hull pip per level. | Steel plating. |
+| Magnet | 0 to 3 | Crates drift to the arrow sooner. | A horseshoe magnet on the spine. |
+| Wingman | 0 to 2 | An escort drone fires alongside. | The drone. |
+| Smart bombs | start 2, up to 5 | Bombs held in reserve. | Not drawn. |
+
+A ship with 6 upgrade levels grows longer wings, and one with 14 adds forward canards. A ship flown with an arrow piece is drawn 40% larger so the parts show around the piece.
 
 Every cleared mission adds one smart bomb to each pilot's stock. A retry after a failure guarantees at least one.
+
+## Enemy fire
+
+Every aircraft shoots back: scouts, fighters, jets, bombers, blimps, helicopters, stealth craft, and six drones in ten. Mines and homing missiles do not.
 
 ## Missions
 
@@ -45,11 +53,11 @@ Every cleared mission adds one smart bomb to each pilot's stock. A retry after a
 | 4 | Whiteout | Twin Fangs |
 | 5 | Stratosphere | Leviathan |
 
-Waves are timed. The boss arrives when the wave list runs out. While the boss fights, a supply plane flies in every 16 seconds so the squad keeps getting ammunition.
+Waves are timed. The boss arrives when the wave list runs out. While the boss fights, a supply plane flies in every 26 seconds.
 
 ## Co-op scaling
 
-- Boss HP is multiplied by `1 + 0.62 × (pilots − 1)`, and by a further 10% per mission.
+- Boss HP is multiplied by `1 + 0.62 × (pilots − 1)`, by a further 10% per mission, and by 3.5% per upgrade level the average pilot carries.
 - Large enemies gain 45% HP per extra pilot. Small enemies gain 12%.
 - Enemy counts per wave grow by 22% per extra pilot.
 - All enemy HP grows by 17% per mission.
@@ -58,8 +66,7 @@ Waves are timed. The boss arrives when the wave list runs out. While the boss fi
 
 Computer pilots run each mission with `scripts/balance.ts`. In the latest run:
 
-- Latest run of `node scripts/balance.ts 1`: every mission cleared on the first attempt with 1, 2 and 4 pilots. Missions took 105 to 195 seconds. No pilot ran out of ammunition.
-- A deliberately error-prone test pilot, not included in the repository, also cleared every mission in the final tuning runs.
+- Latest run of `node scripts/balance.ts 2`: every mission cleared on the first attempt with 1, 2 and 4 pilots, in 100 to 190 seconds. A solo computer pilot, which misses no crates, is fully upgraded during mission 3.
 
 These are computer pilots, not people. A human playtest is still needed. See [ROADMAP.md](ROADMAP.md).
 

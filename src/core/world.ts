@@ -1,17 +1,16 @@
 // Copyright (c) 2026 Daniel Bates / Bates LLC. All rights reserved.
-import { BASE_HULL, GRAB_R, H, MAX_AIM, PARK_AFTER, SHIP_HIT_R, W } from './const.ts';
+import { GRAB_R, H, MAX_AIM, PARK_AFTER, SHIP_HIT_R, W } from './const.ts';
 import { bossHealth, coreArmored, makeBoss, updateBoss } from './bosses.ts';
 import { makeEnemy, SPECS, updateEnemy } from './enemies.ts';
 import { LEVELS } from './levels.ts';
 import { clamp, makeRng, range } from './rng.ts';
 import type { Rng } from './rng.ts';
 import type {
-  Boss, BossPart, Bullet, Enemy, Hostile, Laser, LevelDef, Participant, Pickup, PickupKind, PilotInput, Ship, SimEvent, Wave,
+  Boss, BossPart, Bullet, Enemy, Hostile, Laser, LevelDef, Participant, Pickup, PickupKind, PilotInput, Ship, SimEvent, UpgradeKey, Wave,
 } from './types.ts';
-import { ammoMax, applyUpgrade, canUpgrade, UPGRADE_KEYS } from './upgrades.ts';
+import { applyUpgrade, canUpgrade, maxHull, UPGRADE_KEYS, upgradeCount } from './upgrades.ts';
 
 const BOMB_DAMAGE = 45;
-const CRATE_AMMO = 100;
 
 export class World {
   readonly level: LevelDef;
@@ -40,7 +39,7 @@ export class World {
   private quiet = 0;
   private bossSpawned = false;
   private supplyCount = 0;
-  private bossSupply = 9;
+  private bossSupply = 14;
 
   constructor(levelIndex: number, participants: Participant[], seed = 1) {
     this.levelIndex = levelIndex;
@@ -63,8 +62,7 @@ export class World {
       vx: 0,
       aim: 0,
       loadout: { ...p.loadout },
-      ammo: ammoMax(p.loadout),
-      hull: BASE_HULL,
+      hull: maxHull(p.loadout),
       shield: p.loadout.shield,
       shieldTimer: 0,
       alive: true,
@@ -78,7 +76,6 @@ export class World {
       fireCd: 0,
       missileCd: 1,
       droneCd: 0.4,
-      lowWarned: false,
       score: p.score,
       kills: 0,
     };
@@ -159,9 +156,8 @@ export class World {
   }
 
   dropCrate(x: number, y: number): void {
-    // Every third supply run carries one upgrade among the ammunition.
-    const bonus = this.supplyCount % 3 === 2 && this.rng() < 0.3;
-    this.spawnPickup(bonus ? this.randomUpgradeKind() : this.rng() < 0.07 ? 'repair' : 'ammo', x, y);
+    const hurt = this.ships.some((s) => s.alive && s.hull < maxHull(s.loadout));
+    this.spawnPickup(hurt && this.rng() < 0.2 ? 'repair' : this.randomUpgradeKind(), x, y);
     this.events.push({ t: 'crateDrop', x, y });
   }
 
@@ -169,11 +165,15 @@ export class World {
     this.pickups.push({ kind, x, y, vx: range(this.rng, -30, 30), vy: -60, t: 0 });
   }
 
-  private randomUpgradeKind(): PickupKind {
-    const open = UPGRADE_KEYS.filter((k) => this.ships.some((s) => canUpgrade(s.loadout, k)));
+  private randomUpgrade(ships: Ship[]): UpgradeKey | null {
+    const open = UPGRADE_KEYS.filter((k) => ships.some((s) => canUpgrade(s.loadout, k)));
     // Cannons matter most, so they turn up more often.
-    if (open.includes('cannon') && this.rng() < 0.35) return 'cannon';
-    return open.length ? open[Math.floor(this.rng() * open.length)] : 'ammo';
+    if (open.includes('cannon') && this.rng() < 0.25) return 'cannon';
+    return open.length ? open[Math.floor(this.rng() * open.length)] : null;
+  }
+
+  private randomUpgradeKind(): PickupKind {
+    return this.randomUpgrade(this.ships) ?? 'repair';
   }
 
   // ---------------------------------------------------------------- waves
@@ -309,8 +309,9 @@ export class World {
         const e = makeEnemy(this, 'supply', dir > 0 ? -160 : W + 160, 130);
         e.mode = 'cross';
         e.vx = dir * 300;
-        e.ax = 2 + this.playerCount; // crates still on board
-        e.timer = 0.2;
+        e.ax = this.bossSpawned ? Math.ceil(this.playerCount / 2) : this.playerCount; // crates still on board
+        // The load is spread evenly across the sky.
+        e.timer = (320 + (W - 320) / (e.ax + 1)) / Math.abs(e.vx);
         this.enemies.push(e);
         this.events.push({ t: 'supply', x: e.x, y: e.y });
         break;
@@ -331,7 +332,7 @@ export class World {
     if (this.boss && !this.boss.dying) {
       this.bossSupply -= dt;
       if (this.bossSupply <= 0) {
-        this.bossSupply = 16;
+        this.bossSupply = 26;
         this.startWave({ at: this.time, type: 'supply' });
       }
     }
@@ -346,7 +347,8 @@ export class World {
       if (this.bossWarning <= 0) {
         this.bossWarning = 0;
         this.bossSpawned = true;
-        this.boss = makeBoss(this.level.boss, this.playerCount, this.levelIndex);
+        const power = this.ships.reduce((n, s) => n + upgradeCount(s.loadout), 0) / this.playerCount;
+        this.boss = makeBoss(this.level.boss, this.playerCount, this.levelIndex, power);
       }
     }
   }
@@ -415,9 +417,8 @@ export class World {
         s.respawn -= dt;
         if (s.respawn <= 0) {
           s.alive = true;
-          s.hull = BASE_HULL;
+          s.hull = maxHull(s.loadout);
           s.shield = s.loadout.shield;
-          s.ammo = Math.max(s.ammo, Math.floor(ammoMax(s.loadout) * 0.6));
           s.invuln = 3;
           this.events.push({ t: 'respawn', x: s.x, y: s.y, slot: s.slot });
         }
@@ -451,53 +452,40 @@ export class World {
     s.fireCd -= dt;
     s.missileCd -= dt;
     s.droneCd -= dt;
-    // Guns hold fire on an empty sky so ammunition is not wasted.
+    // Guns hold fire on an empty sky.
     if (!this.hasTargets()) return;
     const l = s.loadout;
 
     const shoot = (dx: number, angle: number, damage: number, kind: Bullet['kind']) => {
       const a = s.aim + angle;
       const speed = kind === 'heavy' ? 1350 : 1550;
-      this.bullets.push({ x: s.x + dx, y: s.y - 46, vx: Math.sin(a) * speed, vy: -Math.cos(a) * speed, damage, owner: s.slot, kind, life: 1.2 });
+      const hit = damage * (1 + 0.2 * l.power);
+      this.bullets.push({ x: s.x + dx, y: s.y - 46, vx: Math.sin(a) * speed, vy: -Math.cos(a) * speed, damage: hit, owner: s.slot, kind, life: 1.2 });
     };
 
     if (s.fireCd <= 0) {
-      if (s.ammo > 0) {
-        s.ammo--;
-        s.fireCd = 0.135 / (1 + 0.13 * l.rate);
-        if (l.cannon === 1) shoot(0, 0, 2.2, 'shot');
-        else if (l.cannon === 2) {
-          shoot(-15, 0, 1.7, 'shot');
-          shoot(15, 0, 1.7, 'shot');
-        } else if (l.cannon === 3) {
-          shoot(0, 0, 2, 'shot');
-          shoot(-18, -0.13, 1.6, 'shot');
-          shoot(18, 0.13, 1.6, 'shot');
-        } else if (l.cannon === 4) {
-          shoot(-14, 0, 1.8, 'shot');
-          shoot(14, 0, 1.8, 'shot');
-          shoot(-26, -0.16, 1.5, 'shot');
-          shoot(26, 0.16, 1.5, 'shot');
-        } else {
-          shoot(0, 0, 3.2, 'heavy');
-          shoot(-20, -0.05, 1.8, 'shot');
-          shoot(20, 0.05, 1.8, 'shot');
-          shoot(-32, -0.22, 1.5, 'shot');
-          shoot(32, 0.22, 1.5, 'shot');
-        }
-        this.events.push({ t: 'shot', x: s.x, y: s.y, slot: s.slot });
-        const low = s.ammo <= ammoMax(l) * 0.18;
-        if (low && !s.lowWarned) {
-          s.lowWarned = true;
-          this.events.push({ t: 'lowAmmo', x: s.x, y: s.y, slot: s.slot });
-        }
-        if (s.ammo === 0) this.events.push({ t: 'dry', x: s.x, y: s.y, slot: s.slot });
+      s.fireCd = 0.135 / (1 + 0.13 * l.rate);
+      if (l.cannon === 1) shoot(0, 0, 2.2, 'shot');
+      else if (l.cannon === 2) {
+        shoot(-15, 0, 1.7, 'shot');
+        shoot(15, 0, 1.7, 'shot');
+      } else if (l.cannon === 3) {
+        shoot(0, 0, 2, 'shot');
+        shoot(-18, -0.13, 1.6, 'shot');
+        shoot(18, 0.13, 1.6, 'shot');
+      } else if (l.cannon === 4) {
+        shoot(-14, 0, 1.8, 'shot');
+        shoot(14, 0, 1.8, 'shot');
+        shoot(-26, -0.16, 1.5, 'shot');
+        shoot(26, 0.16, 1.5, 'shot');
       } else {
-        // Empty magazines fall back to a slow reserve gun so nobody is helpless.
-        s.fireCd = 0.34;
-        shoot(0, 0, 1.6, 'reserve');
-        this.events.push({ t: 'reserve', x: s.x, y: s.y, slot: s.slot });
+        shoot(0, 0, 3.2, 'heavy');
+        shoot(-20, -0.05, 1.8, 'shot');
+        shoot(20, 0.05, 1.8, 'shot');
+        shoot(-32, -0.22, 1.5, 'shot');
+        shoot(32, 0.22, 1.5, 'shot');
       }
+      this.events.push({ t: 'shot', x: s.x, y: s.y, slot: s.slot });
     }
 
     if (l.missiles > 0 && s.missileCd <= 0) {
@@ -607,11 +595,7 @@ export class World {
     }
     this.events.push({ t: 'explosion', x: e.x, y: e.y, size: spec.size });
     if (e.kind === 'mine') for (let i = 0; i < 8; i++) this.fire(e.x, e.y, (i / 8) * Math.PI * 2 + e.seed, 250, 'tracer');
-    if (this.rng() < spec.ammoChance) {
-      this.spawnPickup('ammo', e.x, e.y);
-      if (spec.size === 3) this.spawnPickup('ammo', e.x + 60, e.y);
-    }
-    if (spec.size === 3 && this.rng() < 0.45) this.spawnPickup(this.randomUpgradeKind(), e.x - 60, e.y);
+    if (this.rng() < spec.dropChance) this.spawnPickup(this.randomUpgradeKind(), e.x, e.y);
   }
 
   private damagePart(p: BossPart, damage: number, owner: number): void {
@@ -636,8 +620,7 @@ export class World {
       for (const e of this.enemies) if (e.kind !== 'supply') this.damageEnemy(e, 1e6, owner);
       this.events.push({ t: 'bossDown' });
     } else {
-      if (this.rng() < 0.4) this.spawnPickup(this.randomUpgradeKind(), p.x, p.y);
-      this.spawnPickup('ammo', p.x + 50, p.y);
+      if (this.rng() < 0.2) this.spawnPickup(this.randomUpgradeKind(), p.x, p.y);
     }
   }
 
@@ -751,8 +734,7 @@ export class World {
     const keep: Pickup[] = [];
     for (const p of this.pickups) {
       p.t += dt;
-      const fall = p.kind === 'ammo' ? 112 : 92;
-      p.vy += (fall - p.vy) * Math.min(1, dt * 2);
+      p.vy += (100 - p.vy) * Math.min(1, dt * 2);
       p.vx *= 1 - Math.min(1, dt * 0.8);
 
       // Crates lean toward the nearest ship, gently: you still have to fly over and get them.
@@ -794,17 +776,18 @@ export class World {
   private tryCollect(p: Pickup): boolean {
     const s = this.collectorNear(p);
     if (!s || (s.x - p.x) ** 2 + (s.y - p.y) ** 2 > GRAB_R ** 2) return false;
-    if (p.kind === 'ammo') {
-      s.ammo = Math.min(ammoMax(s.loadout), s.ammo + CRATE_AMMO);
-      if (s.ammo > ammoMax(s.loadout) * 0.3) s.lowWarned = false;
-    } else if (p.kind === 'repair') {
-      s.hull = Math.min(BASE_HULL, s.hull + 1);
+    let kind = p.kind;
+    if (kind === 'repair') {
+      s.hull = Math.min(maxHull(s.loadout), s.hull + 1);
     } else {
-      if (!applyUpgrade(s.loadout, p.kind)) s.score += 500;
-      else if (p.kind === 'shield') s.shield = s.loadout.shield;
+      // A crate is never wasted: a maxed upgrade turns into one this ship can still use.
+      if (!canUpgrade(s.loadout, kind)) kind = this.randomUpgrade([s]) ?? kind;
+      if (!applyUpgrade(s.loadout, kind)) s.score += 500;
+      else if (kind === 'shield') s.shield = s.loadout.shield;
+      else if (kind === 'armor') s.hull++;
     }
     s.score += 10;
-    this.events.push({ t: 'pickup', x: s.x, y: s.y, slot: s.slot, kind: p.kind });
+    this.events.push({ t: 'pickup', x: s.x, y: s.y, slot: s.slot, kind });
     return true;
   }
 

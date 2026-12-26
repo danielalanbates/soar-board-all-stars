@@ -184,13 +184,21 @@ function heliLoop(seed: number): Buf {
   return finish(loop(mix(length, [slap, 2.6], [turbine, 0.035], [wash, 0.45])), 0.75, 0, false);
 }
 
+/** A slow airship: heavy propellers chopping the air, a soft piston engine and creaking rigging. */
 function blimpLoop(seed: number): Buf {
-  const length = 3.25;
-  const a = tone(length, 55, 'saw');
-  const b = tone(length, 82.5, 'saw');
-  const air = filter(noise(length, seed), 'low', 240);
-  const throb = (t: number) => 0.75 + 0.25 * Math.sin(t * TAU * 3);
-  return finish(loop(env(filter(mix(length, [a, 0.6], [b, 0.35], [air, 1.4]), 'low', 340), throb)), 0.7, 0, false);
+  const length = 4 + 0.25;
+  // Five and a half blade passes a second, a whole number of them to the loop.
+  const blade = (t: number) => (0.5 + 0.5 * Math.cos(t * TAU * 5.5)) ** 3;
+  const whoosh = env(filter(noise(length, seed), 'band', (t) => 380 + blade(t) * 260, 1.1), (t) => 0.12 + blade(t));
+  const beat = (t: number) => (t * 11) % 1 / 11;
+  const piston = env(tone(length, (t) => 120 - beat(t) * 500), (t) => Math.exp(-beat(t) / 0.022));
+  const clatter = env(filter(noise(length, seed + 1), 'band', 900, 2), (t) => Math.exp(-beat(t) / 0.006));
+  const air = filter(noise(length, seed + 2), 'band', 1700, 0.8);
+  const creak = (at: number, from: number) =>
+    env(tone(0.5, (t) => from + t * 90 + Math.sin(t * TAU * 31) * 24, 'saw'), (t) => Math.sin((Math.PI * t) / 0.5) ** 2 * (at > 0 ? 1 : 0));
+  const out = mix(length, [whoosh, 2.6], [piston, 0.5], [clatter, 0.7], [air, 0.12],
+    [filter(creak(1, 310), 'band', 620, 6), 0.16, 0.9], [filter(creak(1, 250), 'band', 500, 6), 0.12, 2.8]);
+  return finish(loop(filter(out, 'high', 90)), 0.7, 0, false);
 }
 
 function windLoop(seed: number): Buf {
@@ -216,7 +224,6 @@ export const SOUNDS = {
   cannon1: () => gunshot(11, 1),
   cannon2: () => gunshot(23, 1.09),
   cannon3: () => gunshot(37, 0.93),
-  reserve: () => finish(gunshot(41, 1.45), 0.55),
   enemyGun: () => finish(filter(gunshot(53, 0.68), 'low', 2600), 0.7),
   missile: () => {
     const ignite = env(filter(noise(0.08, 61), 'high', 900), decay(0.02));
@@ -244,14 +251,6 @@ export const SOUNDS = {
     const zap = env(tone(0.45, (t) => 1500 * Math.exp(-t * 6) + 200, 'saw'), decay(0.13));
     const fizz = env(filter(noise(0.45, 127), 'band', 3400, 2), decay(0.09));
     return finish(mix(0.45, [filter(zap, 'low', 3000), 0.6], [fizz, 1.6], [metal(0.45, [620, 933], 0.16), 0.5]), 0.75);
-  },
-  dry: () => finish(mix(0.3, [metal(0.05, [1600, 2600], 0.01), 0.7], [env(filter(noise(0.02, 131), 'high', 2000), decay(0.004)), 1], [metal(0.05, [1400, 2300], 0.01), 0.7, 0.13], [env(filter(noise(0.02, 133), 'high', 2000), decay(0.004)), 1, 0.13]), 0.75),
-  lowAmmo: () => finish(mix(0.36, [env(tone(0.12, 1250, 'square'), () => 1), 0.5], [env(tone(0.12, 1250, 'square'), () => 1), 0.5, 0.2]), 0.3),
-  ammo: () => {
-    // Magazine seats, bolt runs forward.
-    const clack = (seed: number, f: number) => mix(0.09, [env(filter(noise(0.09, seed), 'band', f, 3), decay(0.012, 0.0005)), 3], [metal(0.09, [f * 1.3, f * 2.15], 0.02), 0.35]);
-    const belt = env(filter(noise(0.14, 139), 'band', 4200, 1.5), (t) => (Math.sin(t * TAU * 38) > 0.3 ? 1 : 0.05) * (1 - t / 0.14));
-    return finish(mix(0.42, [clack(137, 900), 1], [belt, 0.8, 0.07], [clack(141, 1500), 1.1, 0.24]), 0.85);
   },
   upgrade: () => {
     const ratchet = buf(0.3);

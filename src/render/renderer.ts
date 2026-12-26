@@ -11,11 +11,13 @@ import type { Ctx } from './draw.ts';
 import { Effects, glowSprite } from './fx.ts';
 import { drawHud, shipRing } from './hud.ts';
 import { drawScreen } from './screens.ts';
-import { Art } from './sprites.ts';
+import { Art, engines } from './sprites.ts';
 import type { Sprite } from './sprites.ts';
 
 const ALTITUDE_X = 44;
 const ALTITUDE_Y = 66;
+/** A Piece sits on top of its ship, so that ship is drawn larger to show its upgrades around it. */
+const PIECE_SCALE = 1.4;
 
 export class Renderer {
   readonly fx = new Effects();
@@ -175,7 +177,7 @@ export class Renderer {
       if (boss.kind === 'aces') for (const p of boss.parts) p.alive && this.shadow(g, this.art.ace, p.x, p.y, p.heading);
       else this.shadow(g, this.art.bosses[boss.kind], boss.x, boss.y);
     }
-    for (const s of world.ships) if (s.alive && s.absent < PARK_AFTER) this.shadow(g, this.art.players[s.slot], s.x, s.y, s.aim);
+    for (const s of world.ships) if (s.alive && s.absent < PARK_AFTER) this.shadow(g, this.art.ship(s.slot, s.loadout), s.x, s.y, s.aim);
     bg.drawClouds(g, t);
 
     for (const p of world.pickups) {
@@ -199,7 +201,9 @@ export class Renderer {
         continue;
       }
       const img = this.shots[b.owner] ?? this.shots[0];
-      const size = b.kind === 'heavy' ? 1.35 : b.kind === 'reserve' || b.kind === 'drone' ? 0.6 : 1;
+      // Power upgrades show in the size of the rounds.
+      const power = world.ship(b.owner)?.loadout.power ?? 0;
+      const size = b.kind === 'drone' ? 0.6 : (b.kind === 'heavy' ? 1.35 : 1) * (1 + 0.2 * power);
       g.save();
       g.translate(b.x, b.y);
       g.rotate(Math.atan2(b.vx, -b.vy));
@@ -399,11 +403,18 @@ export class Renderer {
     g.save();
     g.globalAlpha = s.warp > 0 ? 0.4 : 1;
     g.globalCompositeOperation = 'lighter';
-    this.glow(g, this.flame, s.x - Math.sin(s.aim) * 74, s.y + Math.cos(s.aim) * 74, 26, 52 + Math.random() * 30);
+    const scale = piece ? PIECE_SCALE : 1;
+    const cos = Math.cos(s.aim);
+    const sin = Math.sin(s.aim);
+    engines(s.loadout).forEach(([x, y], i) => {
+      const fx = s.x + (x * cos - y * sin) * scale;
+      const fy = s.y + (x * sin + y * cos) * scale;
+      this.glow(g, this.flame, fx, fy, (i ? 18 : 26) * scale, ((i ? 34 : 52) + Math.random() * 30) * scale);
+    });
     g.restore();
     g.save();
     g.globalAlpha = blink || s.warp > 0 ? 0.45 : 1;
-    this.blit(g, this.art.players[s.slot], s.x, s.y, s.aim, bank, 1);
+    this.blit(g, this.art.ship(s.slot, s.loadout), s.x, s.y, s.aim, bank * scale, scale);
     for (let i = 0; i < s.loadout.drones; i++) {
       const side = i === 0 ? -1 : 1;
       const x = s.x + side * 92;

@@ -1,8 +1,8 @@
 # Soar Board All Stars
 
-Four-player air combat for the Board tabletop console and the browser. Each pilot flies an arrow piece, shoots down airplanes, jets, bombs and blimps, and chases a boss at the end of every mission. Upgrades stay with each pilot's arrow from one mission to the next.
+Four-player air combat for the Board tabletop console and the browser. Each pilot flies an arrow piece, shoots down airplanes, jets, bombs and blimps, and chases a boss at the end of every mission. Upgrades float in during the fight, show on the ship, and stay with each pilot's arrow from one mission to the next.
 
-Status: version 1.0.1, pre-release. The browser build is tested. The Board build compiles but has not yet run on Board hardware. See [docs/ROADMAP.md](docs/ROADMAP.md).
+Status: version 1.1.0, pre-release. The browser build is tested. The Board build compiles but has not yet run on Board hardware. See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Play
 
@@ -20,7 +20,9 @@ Open the web build in a browser, click Take Off, click a numbered pad, then clic
 
 On the Board, each pilot sets an arrow piece down to join. Lift a piece and set it back down to drop a smart bomb.
 
-Ammunition crates drift gently toward the nearest ship, but you still have to fly over them to collect them.
+Upgrade crates drift gently toward the nearest ship, but you still have to fly over them to collect them. Each upgrade adds a part to your ship: gun barrels, rocket racks, armor plates, shield emitters, boosters and longer wings. Guns never run out.
+
+Every mission and boss has its own music. It can be switched off in Settings.
 
 ## Build
 
@@ -42,7 +44,7 @@ Review shortcut: `?demo=4&level=3` opens a four-pilot computer demo at mission 3
 
 - `src/core/` game rules. No DOM, so it runs headless in tests.
 - `src/render/` Canvas 2D drawing. All art is drawn in code.
-- `src/audio/` Web Audio. Every sound is synthesized in code.
+- `src/audio/` Web Audio. Every sound and every tune is synthesized in code.
 - `src/input/` pilots, pieces, touch, keyboard and gamepad. `platform-*.ts` adapts the browser and Board builds.
 - `src/app/` screens and mission flow.
 - `tests/` unit tests. `scripts/` single-file bundling, Board packing and the balance report.

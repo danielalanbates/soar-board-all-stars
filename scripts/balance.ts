@@ -7,7 +7,7 @@ import { bankProgress, newCampaign, participant } from '../src/core/campaign.ts'
 import { LEVELS } from '../src/core/levels.ts';
 import { makeRng } from '../src/core/rng.ts';
 import type { PilotInput } from '../src/core/types.ts';
-import { applyUpgrade, offerUpgrades } from '../src/core/upgrades.ts';
+import { applyUpgrade, offerUpgrades, upgradeCount } from '../src/core/upgrades.ts';
 import { World } from '../src/core/world.ts';
 
 const seeds = Number(process.argv[2] ?? 1);
@@ -21,7 +21,7 @@ for (const players of [1, 2, 4]) {
         const world = new World(level, Array.from({ length: players }, (_, i) => participant(campaign, i)), seed * 100 + attempt);
         let hits = 0;
         let downs = 0;
-        let dry = 0;
+        let got = 0;
         while (world.status === 'playing' && world.time < 600) {
           const inputs: (PilotInput | undefined)[] = [];
           for (const s of world.ships) inputs[s.slot] = botInput(world, s.slot);
@@ -29,12 +29,12 @@ for (const players of [1, 2, 4]) {
           for (const e of world.events) {
             if (e.t === 'playerHit') hits++;
             if (e.t === 'playerDown') downs++;
+            if (e.t === 'pickup') got++;
           }
-          for (const s of world.ships) if (s.alive && s.ammo === 0) dry += 1 / 60 / players;
           world.events.length = 0;
         }
         console.log(
-          `  M${level + 1} try${attempt} ${world.status.padEnd(7)} ${world.time.toFixed(0).padStart(4)}s hits=${hits} downs=${downs} dry=${dry.toFixed(0)}s reserves=${world.reserves}`,
+          `  M${level + 1} try${attempt} ${world.status.padEnd(7)} ${world.time.toFixed(0).padStart(4)}s hits=${hits} downs=${downs} crates=${(got / players).toFixed(1)} upgrades=${(world.ships.reduce((n, s) => n + upgradeCount(s.loadout), 0) / players).toFixed(1)} reserves=${world.reserves}`,
         );
         bankProgress(campaign, world);
         if (world.status === 'cleared') break;

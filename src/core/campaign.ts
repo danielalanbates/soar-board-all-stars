@@ -15,6 +15,7 @@ export interface Arrow {
 
 export interface Settings {
   volume: number;
+  music: boolean;
   shake: boolean;
 }
 
@@ -32,7 +33,7 @@ export function newCampaign(): Campaign {
     level: 0,
     arrows: Array.from({ length: MAX_PLAYERS }, () => ({ loadout: newLoadout(), score: 0, glyph: null })),
     best: 0,
-    settings: { volume: 0.5, shake: true },
+    settings: { volume: 0.5, music: true, shake: true },
   };
 }
 
@@ -56,6 +57,7 @@ export function parseCampaign(text: string | null | undefined): Campaign {
     if (s) {
       if (typeof s.volume === 'number') out.settings.volume = Math.max(0, Math.min(1, s.volume));
       if (typeof s.shake === 'boolean') out.settings.shake = s.shake;
+      if (typeof s.music === 'boolean') out.settings.music = s.music;
     }
   } catch {
     return newCampaign();

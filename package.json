@@ -1,6 +1,6 @@
 {
   "name": "soar-board-all-stars",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "author": "Daniel Bates / Bates LLC <help@batesai.org>",
@@ -20,5 +20,11 @@
   },
   "engines": {
     "node": ">=23.6"
+  },
+  "devDependencies": {
+    "@board.fun/web-pack": "^1.0.0-beta.3",
+    "@board.fun/web-sdk": "^1.0.0-beta.6.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
   }
 }

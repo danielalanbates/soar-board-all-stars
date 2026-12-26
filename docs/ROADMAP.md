@@ -1,6 +1,6 @@
 # Roadmap and pathways
 
-Current state: version 1.0.1 pre-release. The browser build is complete and tested in headless browsers. The Board build compiles but has not run on hardware.
+Current state: version 1.1.0 pre-release. The browser build is complete and tested in headless browsers. The Board build compiles but has not run on hardware.
 
 ## Pathway 1: Board hardware (highest priority)
 
@@ -19,7 +19,7 @@ Goal: a verified Board build.
 
 Goal: sound that a person has approved.
 
-- Listen to every effect and loop on a real speaker and fix anything harsh, too loud or too quiet.
+- Listen to every effect, loop and tune on a real speaker and fix anything harsh, too loud or too quiet.
 - Check the per-sound limits in `audio.ts` during a dense fight.
 - Consider a separate mix for the Board's speakers.
 

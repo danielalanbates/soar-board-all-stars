@@ -1,4 +1,5 @@
 // Copyright (c) 2026 Daniel Bates / Bates LLC. All rights reserved.
+import { UPGRADES } from '../core/upgrades.ts';
 import { PLAYER_COLORS } from '../core/const.ts';
 import type { SimEvent } from '../core/types.ts';
 import { canvas, radial, text } from './draw.ts';
@@ -98,10 +99,7 @@ export class Effects {
         case 'pickup': {
           const color = PICKUP_TINT[e.kind];
           this.add({ kind: 'ring', x: e.x, y: e.y, life: 0.3, size: 100, color });
-          const label = {
-            ammo: 'AMMO', repair: 'HULL', cannon: 'CANNON', rate: 'FIRE RATE', missiles: 'MISSILES', shield: 'SHIELD',
-            ammoCap: 'MAGAZINE', magnet: 'MAGNET', drones: 'WINGMAN', bombs: 'BOMB',
-          }[e.kind];
+          const label = e.kind === 'repair' ? 'HULL' : UPGRADES[e.kind].name.toUpperCase();
           this.labels.push({ x: e.x, y: e.y - 90, life: 1, text: `+ ${label}`, color });
           break;
         }
@@ -112,12 +110,6 @@ export class Effects {
           this.add({ kind: 'ring', x: e.x, y: e.y, life: 0.8, size: 1600, color: PLAYER_COLORS[e.slot] });
           this.add({ kind: 'ring', x: e.x, y: e.y, life: 0.55, size: 1100, color: '#ffffff' });
           this.shake = 18;
-          break;
-        case 'lowAmmo':
-          this.labels.push({ x: e.x, y: e.y - 100, life: 1.2, text: 'LOW AMMO', color: '#ffcc55' });
-          break;
-        case 'dry':
-          this.labels.push({ x: e.x, y: e.y - 100, life: 1.6, text: 'OUT OF AMMO', color: '#ff6b5a' });
           break;
         default:
           break;

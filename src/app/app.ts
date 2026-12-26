@@ -10,6 +10,7 @@ import type { PilotInput, UpgradeKey } from '../core/types.ts';
 import { applyUpgrade, offerUpgrades, UPGRADES } from '../core/upgrades.ts';
 import { World } from '../core/world.ts';
 import type { Audio } from '../audio/audio.ts';
+import type { TrackName } from '../audio/music.ts';
 import type { InputManager, Nav, Seat } from '../input/manager.ts';
 import type { Platform, PlatformPauseResult } from '../input/platform.ts';
 import type { Renderer } from '../render/renderer.ts';
@@ -65,6 +66,7 @@ export class App {
   setCampaign(c: Campaign): void {
     this.campaign = c;
     this.audio.setVolume(c.settings.volume);
+    this.audio.setMusic(c.settings.music);
     this.platform?.setPauseMenu(c.settings.volume);
   }
 
@@ -105,8 +107,9 @@ export class App {
         return [
           button('vol-', 'Quieter', 500, 'button', undefined, 240, W / 2 - 140),
           button('vol+', 'Louder', 500, 'button', undefined, 240, W / 2 + 140),
-          button('shake', `Screen Shake: ${c.settings.shake ? 'On' : 'Off'}`, 610),
-          button('back', 'Back', 740, 'primary'),
+          button('music', `Music: ${c.settings.music ? 'On' : 'Off'}`, 610),
+          button('shake', `Screen Shake: ${c.settings.shake ? 'On' : 'Off'}`, 710),
+          button('back', 'Back', 840, 'primary'),
         ];
       case 'lobby': {
         const list: Widget[] = [];
@@ -198,7 +201,12 @@ export class App {
         c.settings.volume = Math.max(0, Math.min(1, Math.round((c.settings.volume + (id === 'vol+' ? 0.1 : -0.1)) * 10) / 10));
         this.audio.setVolume(c.settings.volume);
         this.platform?.setPauseMenu(c.settings.volume);
-        this.audio.play('ammo');
+        this.audio.play('hit');
+        this.save();
+        break;
+      case 'music':
+        c.settings.music = !c.settings.music;
+        this.audio.setMusic(c.settings.music);
         this.save();
         break;
       case 'shake':
@@ -271,6 +279,8 @@ export class App {
     this.acc = 0;
     this.go('intro');
     this.audio.play('supply', W / 2, 0.5);
+    this.audio.cue(LEVELS[this.world.levelIndex].theme);
+    this.audio.cue('boss');
   }
 
   private finishMission(): void {
@@ -544,7 +554,8 @@ export class App {
       }
       case 'hangar': {
         const ships = this.world?.ships ?? [];
-        if (ships.length && ships.every((s) => this.picks.has(s.slot))) {
+        // A fully upgraded pilot has nothing to choose, so nobody waits for them.
+        if (ships.some((s) => this.picks.has(s.slot)) && ships.every((s) => this.picks.has(s.slot) || !this.offers.get(s.slot)?.length)) {
           this.allPicked += dt;
           if (this.allPicked > 1.8) this.launch();
         }
@@ -554,7 +565,22 @@ export class App {
 
     this.widgets = this.layout();
     this.audio.ambience(this.screen === 'play' ? this.world : null);
+    this.audio.music(this.tune());
     this.renderer.draw(this.view(), dt);
+  }
+
+  /** The tune that suits what is on screen. */
+  private tune(): TrackName | null {
+    const world = this.world;
+    if (this.screen === 'intro' || this.screen === 'play' || this.screen === 'paused') {
+      if (!world || world.status !== 'playing') return null;
+      // The victory blasts are heard on their own.
+      if (world.boss) return world.boss.dying ? null : 'boss';
+      return world.bossWarning > 0 ? 'boss' : LEVELS[world.levelIndex].theme;
+    }
+    // Leave room for the closing fanfare before the menu tune returns.
+    if (this.screen === 'failed' || this.screen === 'victory') return this.screenTime > 3.5 ? 'title' : null;
+    return 'title';
   }
 
   private view(): View {

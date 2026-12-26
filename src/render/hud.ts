@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Daniel Bates / Bates LLC. All rights reserved.
-import { BASE_HULL, PARK_AFTER, PLAYER_COLORS, PLAYER_NAMES, W } from '../core/const.ts';
-import type { Ship } from '../core/types.ts';
-import { ammoMax } from '../core/upgrades.ts';
+import { PARK_AFTER, PLAYER_COLORS, PLAYER_NAMES, W } from '../core/const.ts';
+import type { Ship, UpgradeKey } from '../core/types.ts';
+import { maxHull, UPGRADES } from '../core/upgrades.ts';
 import type { World } from '../core/world.ts';
 import { bombRect, hudRect, PAUSE_RECT } from '../app/view.ts';
 import { chamfer, disc, fillStroke, outlined, poly, text } from './draw.ts';
@@ -24,25 +24,9 @@ export function shipRing(g: Ctx, s: Ship, piece: boolean, time: number): void {
     g.stroke();
     g.globalAlpha = 1;
   }
-  const frac = s.ammo / ammoMax(s.loadout);
-  const a0 = Math.PI * 0.22;
-  const a1 = Math.PI * 0.78;
-  g.lineWidth = 7;
-  g.strokeStyle = 'rgba(0,0,0,0.45)';
-  g.beginPath();
-  g.arc(0, 0, r, a0, a1);
-  g.stroke();
-  const low = frac < 0.18;
-  if (frac > 0) {
-    g.strokeStyle = low ? (Math.sin(time * 12) > 0 ? '#ff5a4a' : '#ffcc55') : color;
-    g.beginPath();
-    g.arc(0, 0, r, a1 - (a1 - a0) * frac, a1);
-    g.stroke();
-  } else {
-    text(g, 'EMPTY', 0, r, 22, Math.sin(time * 10) > 0 ? '#ff5a4a' : '#ffffff', 'center', 900, 2);
-  }
-  for (let i = 0; i < BASE_HULL; i++) {
-    const x = (i - (BASE_HULL - 1) / 2) * 20;
+  const hull = maxHull(s.loadout);
+  for (let i = 0; i < hull; i++) {
+    const x = (i - (hull - 1) / 2) * 20;
     poly(g, [x - 7, r + 16, x, r + 8, x + 7, r + 16, x, r + 24]);
     fillStroke(g, i < s.hull ? '#7dff9a' : 'rgba(20,30,40,0.6)', 'rgba(0,0,0,0.7)', 1.5);
   }
@@ -55,6 +39,8 @@ export function shipRing(g: Ctx, s: Ship, piece: boolean, time: number): void {
   }
   g.restore();
 }
+
+const BADGES: UpgradeKey[] = ['cannon', 'rate', 'power', 'missiles', 'shield', 'armor', 'magnet', 'drones'];
 
 function panel(g: Ctx, world: World, s: Ship, time: number): void {
   const r = hudRect(s.slot);
@@ -70,23 +56,20 @@ function panel(g: Ctx, world: World, s: Ship, time: number): void {
   text(g, `${PLAYER_NAMES[s.slot].toUpperCase()} ${s.slot + 1}`, r.x + 24, r.y + 18, 24, color, 'left', 900, 2);
   text(g, s.score.toLocaleString('en-US'), r.x + r.w - 96, r.y + 18, 26, '#ffffff', 'right', 800, 1);
 
-  const max = ammoMax(s.loadout);
-  const bx = r.x + 24;
-  const bw = r.w - 120;
-  g.fillStyle = 'rgba(255,255,255,0.12)';
-  g.fillRect(bx, r.y + 34, bw, 16);
-  const frac = s.ammo / max;
-  g.fillStyle = frac < 0.18 ? '#ff6b4a' : '#e9b949';
-  g.fillRect(bx, r.y + 34, bw * frac, 16);
-  g.fillStyle = 'rgba(8,14,28,0.8)';
-  for (let i = 1; i < 16; i++) g.fillRect(bx + (bw / 16) * i, r.y + 34, 2, 16);
-  outlined(g, s.ammo > 0 ? `AMMO ${s.ammo}` : 'RESERVE GUN', bx + bw / 2, r.y + 43, 17, '#ffffff', 'center', 800, 1);
-
+  // One badge for each kind of upgrade, with a mark for every level earned.
   const l = s.loadout;
-  const stats: [string, number][] = [['CAN', l.cannon], ['SPD', l.rate], ['MSL', l.missiles], ['SHD', l.shield], ['DRN', l.drones]];
-  stats.forEach(([name, value], i) => {
-    const x = bx + i * (bw / 5);
-    text(g, `${name} ${value}`, x, r.y + 68, 18, value > (name === 'CAN' ? 1 : 0) ? '#cfe4ff' : '#62718c', 'left', 700);
+  const slotW = (r.w - 120) / BADGES.length;
+  BADGES.forEach((key, i) => {
+    const x = r.x + 24 + slotW * (i + 0.5);
+    const { min, max } = UPGRADES[key];
+    g.save();
+    if (l[key] <= min) g.globalAlpha *= 0.28;
+    paintBadge(g, key, x, r.y + 52, 0.55);
+    g.restore();
+    for (let k = 0; k < max; k++) {
+      g.fillStyle = k < l[key] ? '#ffffff' : 'rgba(255,255,255,0.18)';
+      g.fillRect(x - (max * 7 - 2) / 2 + k * 7, r.y + 72, 5, 6);
+    }
   });
 
   const b = bombRect(s.slot);

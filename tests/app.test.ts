@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import { App } from '../src/app/app.ts';
 import type { Audio } from '../src/audio/audio.ts';
 import { newCampaign, parseCampaign } from '../src/core/campaign.ts';
+import { UPGRADES } from '../src/core/upgrades.ts';
 import { InputManager } from '../src/input/manager.ts';
 import type { Renderer } from '../src/render/renderer.ts';
 
@@ -91,4 +92,32 @@ test('leaving the preview gives the player their own campaign back', () => {
   act('shake');
   assert.equal(app.campaign, own);
   assert.equal(parseCampaign(saved.at(-1)).level, 2);
+});
+
+test('the music follows the mission and hands over to the boss', () => {
+  const { app } = flying(400, 800);
+  const tune = () => (app as unknown as { tune(): string | null }).tune();
+  app.screen = 'title';
+  assert.equal(tune(), 'title');
+  app.screen = 'play';
+  assert.equal(tune(), 'coast');
+  app.world!.bossWarning = 2;
+  assert.equal(tune(), 'boss');
+  app.world!.status = 'failed';
+  assert.equal(tune(), null);
+});
+
+test('a fully upgraded pilot does not hold up the next mission', () => {
+  const { app, input, run } = flying(400, 800);
+  input.setPieces([piece(1, 400, 800), piece(2, 1400, 800, 4)]);
+  run(2);
+  const full = app.campaign.arrows[1].loadout;
+  for (const key of Object.keys(UPGRADES) as (keyof typeof UPGRADES)[]) full[key] = UPGRADES[key].max;
+  app.world!.ship(1)!.loadout = { ...full };
+  app.world!.status = 'cleared';
+  run(2);
+  assert.equal(app.screen, 'hangar');
+  (app as unknown as { pick(slot: number, key: string): void }).pick(0, (app as unknown as { offers: Map<number, string[]> }).offers.get(0)![0]);
+  run(2.5);
+  assert.equal(app.screen, 'intro');
 });
