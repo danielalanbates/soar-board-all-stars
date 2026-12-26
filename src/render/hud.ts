@@ -139,7 +139,7 @@ export function drawHud(g: Ctx, world: World, time: number): void {
   g.fillRect(p.x + 27, p.y + 24, 8, 28);
   g.fillRect(p.x + 41, p.y + 24, 8, 28);
 
-  if (world.bossWarning > 0) {
+  if (world.bossWarning > 0 && world.status === 'playing') {
     const on = Math.sin(time * 9) > 0;
     g.fillStyle = `rgba(160,10,10,${on ? 0.4 : 0.22})`;
     g.fillRect(0, 430, W, 180);

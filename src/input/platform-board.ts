@@ -4,12 +4,13 @@ import { Board, BoardContactPhase } from '@board.fun/web-sdk';
 import type { Platform } from './platform.ts';
 
 const GAME_NAME = 'Soar Board All Stars';
-const VERSION = '1.0.0';
+const VERSION = '1.0.1';
 
 export function createPlatform(): Platform | null {
   if (!Board.isOnDevice) return null;
   const started = Date.now();
   let saving = Promise.resolve();
+  let unreadable = false;
 
   return {
     onContacts(cb) {
@@ -48,17 +49,24 @@ export function createPlatform(): Platform | null {
       Board.application.onResume(cb);
     },
     async load() {
-      try {
-        const saves = await Board.save.list();
-        if (!saves.length) return null;
-        const newest = saves.reduce((a, b) => (b.updatedAt > a.updatedAt ? b : a));
-        return new TextDecoder().decode(await Board.save.load(newest.id));
-      } catch (err) {
-        console.warn('load failed', err);
-        return null;
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        try {
+          const saves = await Board.save.list();
+          if (!saves.length) return null;
+          const newest = saves.reduce((a, b) => (b.updatedAt > a.updatedAt ? b : a));
+          return new TextDecoder().decode(await Board.save.load(newest.id));
+        } catch (err) {
+          console.warn('load failed', err);
+          await new Promise((done) => setTimeout(done, 200 * attempt));
+        }
       }
+      unreadable = true;
+      return null;
     },
+    loadFailed: () => unreadable,
     save(text) {
+      // Writing now would replace progress that could not be read.
+      if (unreadable) return saving;
       // Writes are queued so two quick saves never create two slots.
       saving = saving.then(async () => {
         try {
@@ -73,7 +81,8 @@ export function createPlatform(): Platform | null {
       return saving;
     },
     quit() {
-      Board.application.quit();
+      // Let a write that is still on its way finish first.
+      void saving.finally(() => Board.application.quit());
     },
   };
 }

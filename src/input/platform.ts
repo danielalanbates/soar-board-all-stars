@@ -26,6 +26,8 @@ export interface Platform {
   onPause(cb: () => void): void;
   onResume(cb: () => void): void;
   load(): Promise<string | null>;
+  /** True when stored progress exists or may exist but could not be read. Nothing is written then. */
+  loadFailed(): boolean;
   save(text: string): Promise<void>;
   quit(): void;
 }

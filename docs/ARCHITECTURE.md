@@ -29,6 +29,8 @@ Pilots are identified by `slot` (0 to 3). Upgrades belong to the slot's arrow in
 - `InputManager` keeps seats. A seat is a pilot slot joined by one source: a Board piece, touch, mouse, keyboard set, or gamepad.
 - Board pieces arrive as contacts with a `contactId` and a `glyph`. A lifted piece gets a new `contactId` when it returns. The manager rebinds it to its old seat by glyph, then by nearest position.
 - Touch drags are relative, so a finger does not make the ship jump.
+- The mouse flies one seat, at the pointer; the wheel turns it.
+- If the console cannot read the stored save, nothing is written for that session.
 - A lifted piece that comes back down and is set down again sends a smart-bomb request.
 - `platform.ts` defines the platform interface. `platform-web.ts` uses `localStorage` and no SDK. `platform-board.ts` uses the Board SDK, its save API, and the Board pause menu.
 
@@ -67,5 +69,7 @@ Pilots are identified by `slot` (0 to 3). Upgrades belong to the slot's arrow in
 - `tests/campaign.test.ts` finishes a full campaign with computer pilots for 1, 2, 3 and 4 pilots.
 - `tests/rules.test.ts` covers ammunition, reserve guns, crate drift, smart bombs, parked ships, failure, persistence and save data.
 - `tests/input.test.ts` covers pieces, rebinding, touch drags and bombs from keys and gamepads.
+- `tests/app.test.ts` covers joining mid-mission, the console menu, mouse seats and the preview mode.
+- `tests/board.test.ts` covers saving on the console, with the SDK replaced by a stand-in.
 - `tests/sound.test.ts` checks that every sound is audible, never clips, and that loops join cleanly.
 - `node scripts/balance.ts [seeds]` plays every mission with computer pilots and prints the result of each attempt.

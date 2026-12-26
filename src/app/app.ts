@@ -43,14 +43,24 @@ export class App {
   private joining = new Map<number, number>();
   /** Computer pilots for the preview mode. */
   private bots = 0;
+  /** The player's campaign, set aside while the preview runs. */
+  private own: Campaign | null = null;
+  /** True until arrows are seen again after the console took the screen away. */
+  private returning = false;
 
-  constructor(
-    private input: InputManager,
-    private renderer: Renderer,
-    private audio: Audio,
-    private platform: Platform | null,
-    private persist: (text: string) => void,
-  ) {}
+  private input: InputManager;
+  private renderer: Renderer;
+  private audio: Audio;
+  private platform: Platform | null;
+  private persist: (text: string) => void;
+
+  constructor(input: InputManager, renderer: Renderer, audio: Audio, platform: Platform | null, persist: (text: string) => void) {
+    this.input = input;
+    this.renderer = renderer;
+    this.audio = audio;
+    this.platform = platform;
+    this.persist = persist;
+  }
 
   setCampaign(c: Campaign): void {
     this.campaign = c;
@@ -144,7 +154,7 @@ export class App {
 
   // ------------------------------------------------------------ actions
 
-  private activate(id: string): void {
+  private activate(id: string, byMouse = false): void {
     const c = this.campaign;
     if (id.startsWith('card:')) {
       const [, slotText, key] = id.split(':');
@@ -155,9 +165,10 @@ export class App {
       const slot = Number(id.slice(4));
       if (this.input.seats.has(slot)) this.input.leave(slot);
       else {
-        // Taps come from a finger or the mouse. The mouse can only fly one ship.
-        const mouse = window.matchMedia?.('(pointer: fine)').matches && !this.platform && !this.input.seatFor('mouse');
-        this.input.join(slot, mouse ? 'mouse' : 'touch');
+        // The mouse flies one ship, so clicking another open pad moves its pilot there.
+        const old = byMouse ? this.input.seatFor('mouse') : undefined;
+        if (old) this.input.leave(old.slot);
+        this.input.join(slot, byMouse ? 'mouse' : 'touch');
         this.audio.play('join');
       }
       return;
@@ -209,6 +220,11 @@ export class App {
         this.audio.resume();
         break;
       case 'title':
+        if (this.own) {
+          this.campaign = this.own;
+          this.own = null;
+          this.bots = 0;
+        }
         this.world = null;
         this.input.reset();
         this.renderer.fx.clear();
@@ -284,6 +300,13 @@ export class App {
   pause(): void {
     if (this.screen !== 'play' && this.screen !== 'intro') return;
     this.go('paused');
+    this.audio.suspend();
+  }
+
+  /** The console's own menu is taking over. */
+  systemPause(): void {
+    this.pause();
+    this.returning = true;
     this.audio.suspend();
   }
 
@@ -385,7 +408,7 @@ export class App {
       }
       const w = this.widgetAt(tap.x, tap.y);
       if (w) {
-        this.activate(w.id);
+        this.activate(w.id, tap.mouse);
         this.widgets = this.layout();
       }
     }
@@ -403,8 +426,8 @@ export class App {
       }
       let d = this.dwell.get(p.id);
       if (!d || d.id !== w.id) {
-        // Pieces already resting on a control when a screen opens do not count.
-        d = { id: w.id, t: 0, fired: this.fresh && w.style !== 'pad' };
+        // Pieces already resting on a control when a screen opens, or comes back, do not count.
+        d = { id: w.id, t: 0, fired: (this.fresh || this.returning) && w.style !== 'pad' };
         this.dwell.set(p.id, d);
       }
       d.t += dt;
@@ -419,6 +442,7 @@ export class App {
       }
     }
     this.fresh = false;
+    if (this.input.pieces.size) this.returning = false;
   }
 
   private sitOnPad(contactId: number, slot: number, held: number): void {
@@ -451,8 +475,7 @@ export class App {
   private dropIn(dt: number): void {
     const world = this.world!;
     for (const id of [...this.joining.keys()]) if (!this.input.pieces.has(id) || this.input.claimed(id)) this.joining.delete(id);
-    // Seats waiting for a lifted arrow get the first chance at any new contact.
-    if ([...this.input.seats.values()].some((s) => s.source === 'piece' && !this.input.present(s))) return;
+    // input.update has already given a returning arrow its seat back, so whatever is unclaimed is new.
     for (const p of this.input.pieces.values()) {
       if (this.input.claimed(p.id)) continue;
       const slot = this.input.freeSlot(p.glyph, this.campaign.arrows.map((a) => a.glyph));
@@ -553,6 +576,7 @@ export class App {
         return { x: p.x, y: p.y, progress: t / DROP_IN, slot };
       }),
       onBoard: !!this.platform,
+      notice: this.platform?.loadFailed() ? 'Saved progress could not be read. This session will not be saved.' : undefined,
     };
   }
 
@@ -560,9 +584,10 @@ export class App {
 
   /** Starts a mission flown by computer pilots. Nothing is saved in this mode. */
   demo(players: number, level: number): void {
-    this.bots = Math.max(1, Math.min(MAX_PLAYERS, players));
+    this.bots = Math.max(1, Math.min(MAX_PLAYERS, Math.floor(players) || 1));
+    this.own ??= this.campaign;
     this.campaign = newCampaign();
-    this.campaign.level = Math.max(0, Math.min(LEVELS.length - 1, level));
+    this.campaign.level = Math.max(0, Math.min(LEVELS.length - 1, Math.floor(level) || 0));
     this.input.reset();
     for (let i = 0; i < this.bots; i++) this.input.join(i, 'touch');
     this.launch();

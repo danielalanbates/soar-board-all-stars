@@ -26,7 +26,7 @@ Guide for any AI agent (Claude, Muse, or another) continuing this project. Every
 
 ## Current state
 
-- Version 1.0.0 pre-release.
+- Version 1.0.1 pre-release.
 - Browser build: tested by headless screenshots of every biome, every boss type, pause, failure, victory, lobby and settings. No console errors. Unit tests pass.
 - Balance: computer pilots clear all five missions with 1, 2 and 4 pilots. See [docs/DESIGN.md](docs/DESIGN.md).
 - Not yet verified: Board hardware, the arrow piece's orientation mapping, the piece model, and the sound mix. A person has not listened to the sounds.

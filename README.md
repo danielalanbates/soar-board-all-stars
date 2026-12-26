@@ -2,7 +2,7 @@
 
 Four-player air combat for the Board tabletop console and the browser. Each pilot flies an arrow piece, shoots down airplanes, jets, bombs and blimps, and chases a boss at the end of every mission. Upgrades stay with each pilot's arrow from one mission to the next.
 
-Status: version 1.0.0, pre-release. The browser build is tested. The Board build compiles but has not yet run on Board hardware. See [docs/ROADMAP.md](docs/ROADMAP.md).
+Status: version 1.0.1, pre-release. The browser build is tested. The Board build compiles but has not yet run on Board hardware. See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Play
 
@@ -12,7 +12,11 @@ Status: version 1.0.0, pre-release. The browser build is tested. The Board build
 | 2 | Arrow keys | , / . | / | Enter |
 | Gamepad | Left stick or D-pad | | X (button 2) | A |
 
-Touch and mouse fly a ship too: drag with a finger or move the pointer. Right-click drops a bomb. Escape or P pauses.
+Touch and mouse fly a ship too: drag with a finger or move the pointer. With the mouse, scroll to turn the ship and aim, and right-click (or two-finger click) to drop a bomb. Guns fire on their own. Escape or P pauses.
+
+## Try it without a Board
+
+Open the web build in a browser, click Take Off, click a numbered pad, then click Launch. The mouse plays the part of the arrow piece.
 
 On the Board, each pilot sets an arrow piece down to join. Lift a piece and set it back down to drop a smart bomb.
 

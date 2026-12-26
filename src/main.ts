@@ -83,8 +83,7 @@ async function start(): Promise<void> {
       input.setPieces(pieces);
     });
     platform.onPause(() => {
-      app.pause();
-      audio.suspend();
+      app.systemPause();
       input.setPieces([]);
       input.releaseAll();
     });
@@ -109,6 +108,14 @@ async function start(): Promise<void> {
     const up = (e: PointerEvent) => input.pointerUp(`p${e.pointerId}`);
     el.addEventListener('pointerup', up);
     el.addEventListener('pointercancel', up);
+    el.addEventListener(
+      'wheel',
+      (e) => {
+        e.preventDefault();
+        input.wheel(Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY);
+      },
+      { passive: false },
+    );
   }
 
   const query = new URLSearchParams(location.search);

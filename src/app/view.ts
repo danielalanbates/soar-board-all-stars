@@ -47,6 +47,8 @@ export interface View {
   /** Pieces on the glass that have not yet claimed an arrow. */
   joining: { x: number; y: number; progress: number; slot: number }[];
   onBoard: boolean;
+  /** A problem the player needs to know about, shown on the title screen. */
+  notice?: string;
 }
 
 export const PAUSE_RECT = { x: W - 96, y: 18, w: 76, h: 76 };

@@ -147,6 +147,7 @@ export function drawScreen(g: Ctx, v: View, art: Art): void {
       for (let i = 0; i < 4; i++) {
         drawSprite(g, art.players[i], W / 2 + (i - 1.5) * 190, 520 + Math.sin(t * 2 + i) * 12, 0, 1.05);
       }
+      if (v.notice) text(g, v.notice, W / 2, 990, 28, '#ffc86a', 'center', 700, 3);
       footer(g);
       break;
     }
@@ -169,6 +170,7 @@ export function drawScreen(g: Ctx, v: View, art: Art): void {
           : 'Tap or click a pad.  Keyboard: Space (WASD) or Enter (arrow keys).  Gamepad: A.',
         W / 2, 262, 28, '#ffffff', 'center', 600,
       );
+      if (!v.onBoard) text(g, 'Mouse: move to fly, scroll to aim, right-click to drop a bomb. Guns fire on their own.', W / 2, 312, 28, '#ffffff', 'center', 600);
       break;
     }
     case 'intro': {

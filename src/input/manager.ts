@@ -33,6 +33,7 @@ export interface Piece {
 export interface Tap {
   x: number;
   y: number;
+  mouse: boolean;
 }
 
 export interface Nav {
@@ -118,7 +119,7 @@ export class InputManager {
 
   pointerDown(id: string, x: number, y: number): void {
     this.pointers.set(id, { x, y });
-    this.taps.push({ x, y });
+    this.taps.push({ x, y, mouse: false });
     // A finger takes hold of the nearest finger-flown ship and drags it without jumping.
     let best: Seat | null = null;
     let bd = Infinity;
@@ -158,7 +159,13 @@ export class InputManager {
   mouseDown(x: number, y: number, button: number): void {
     this.mouse = { x, y };
     if (button === 2) this.queueBombFor(this.seatFor('mouse'));
-    else this.taps.push({ x, y });
+    else this.taps.push({ x, y, mouse: true });
+  }
+
+  /** The wheel turns the mouse pilot's arrow, standing in for turning a Piece. */
+  wheel(delta: number): void {
+    const seat = this.seatFor('mouse');
+    if (seat) seat.aim = clamp(seat.aim + clamp(delta * 0.0025, -0.15, 0.15), -MAX_AIM, MAX_AIM);
   }
 
   keyDown(code: string, repeat: boolean): boolean {
@@ -241,6 +248,13 @@ export class InputManager {
   update(dt: number): void {
     for (const p of this.pieces.values()) p.age += dt;
     const pads = this.pollPads();
+
+    // A tracker may hand a lifted arrow's contact id to a different arrow somewhere else.
+    for (const seat of this.seats.values()) {
+      if (seat.source !== 'piece' || seat.contactId === null) continue;
+      const p = this.pieces.get(seat.contactId);
+      if (p && p.glyph !== seat.glyph && Math.hypot(p.x - seat.x, p.y - seat.y) > 120) seat.contactId = null;
+    }
 
     // A lifted arrow that comes back (the tracker gives it a new contact) finds its own seat.
     for (const seat of this.seats.values()) {

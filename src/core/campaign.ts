@@ -43,14 +43,14 @@ export function parseCampaign(text: string | null | undefined): Campaign {
   try {
     const raw = JSON.parse(text) as Partial<Campaign>;
     if (!raw || raw.version !== 1) return out;
-    if (typeof raw.level === 'number') out.level = Math.max(0, Math.min(LEVELS.length - 1, Math.floor(raw.level)));
-    if (typeof raw.best === 'number' && raw.best > 0) out.best = raw.best;
+    if (Number.isFinite(raw.level)) out.level = Math.max(0, Math.min(LEVELS.length - 1, Math.floor(raw.level!)));
+    if (Number.isFinite(raw.best) && raw.best! > 0) out.best = raw.best!;
     out.arrows.forEach((arrow, i) => {
       const a = raw.arrows?.[i];
       if (!a) return;
       arrow.loadout = sanitizeLoadout(a.loadout);
-      arrow.score = typeof a.score === 'number' && a.score > 0 ? Math.floor(a.score) : 0;
-      arrow.glyph = typeof a.glyph === 'number' ? a.glyph : null;
+      arrow.score = Number.isFinite(a.score) && a.score > 0 ? Math.floor(a.score) : 0;
+      arrow.glyph = Number.isFinite(a.glyph) ? a.glyph : null;
     });
     const s = raw.settings;
     if (s) {
