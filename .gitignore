@@ -1,0 +1,21 @@
+node_modules/
+dist/
+dist-board/
+release/
+*.webapp.zip
+*.zip
+*.log
+.DS_Store
+
+# Piece Set Model from the Board developer portal (not ours to redistribute)
+model.tflite
+*.tflite
+
+# Secrets and personal information
+.env
+.env.*
+*.key
+*.pem
+secrets*
+private/
+personal/
