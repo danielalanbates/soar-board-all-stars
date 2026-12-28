@@ -3,7 +3,7 @@
 import { MAX_PLAYERS } from './const.ts';
 import { LEVELS } from './levels.ts';
 import type { Loadout, Participant } from './types.ts';
-import { newLoadout, sanitizeLoadout } from './upgrades.ts';
+import { newLoadout, sanitizeLoadout, UPGRADES } from './upgrades.ts';
 import type { World } from './world.ts';
 
 export interface Arrow {
@@ -85,7 +85,7 @@ export function bankProgress(c: Campaign, world: World): void {
     // Every level cleared also restocks one smart bomb.
     for (const s of world.ships) {
       const l = c.arrows[s.slot].loadout;
-      l.bombs = Math.min(5, l.bombs + 1);
+      l.bombs = Math.min(UPGRADES.bombs.max, l.bombs + 1);
     }
     c.level = Math.min(LEVELS.length - 1, world.levelIndex + 1);
   } else {

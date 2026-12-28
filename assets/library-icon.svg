@@ -1,0 +1,66 @@
+<!-- Copyright (c) 2026 Daniel Bates / Bates LLC. All rights reserved. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 132" width="240" height="132">
+  <defs>
+    <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0d3a6e"/>
+      <stop offset="1" stop-color="#071f3e"/>
+    </linearGradient>
+    <linearGradient id="wing" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffb347"/>
+      <stop offset="1" stop-color="#f2600c"/>
+    </linearGradient>
+    <linearGradient id="body" x1="-1" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#6f7f96"/>
+      <stop offset="0.35" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#9fb2c8"/>
+    </linearGradient>
+    <linearGradient id="isle" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#63bc52"/>
+      <stop offset="1" stop-color="#2e7d32"/>
+    </linearGradient>
+  </defs>
+  <rect width="240" height="132" fill="url(#sea)"/>
+  <circle cx="120" cy="64" r="42" fill="none" stroke="rgba(255,190,60,0.4)" stroke-width="3" stroke-dasharray="7 5"/>
+  <g stroke="rgba(255,255,255,0.16)" stroke-width="2" fill="none" stroke-linecap="round">
+    <path d="M14 34 q9 -5 18 0 t18 0"/>
+    <path d="M176 30 q9 -5 18 0 t18 0"/>
+    <path d="M170 96 q9 -5 18 0 t18 0"/>
+  </g>
+  <g>
+    <ellipse cx="44" cy="118" rx="52" ry="20" fill="#e8d9a8"/>
+    <ellipse cx="42" cy="114" rx="38" ry="15" fill="url(#isle)"/>
+    <g fill="#1e5c26">
+      <circle cx="26" cy="112" r="3.2"/><circle cx="40" cy="108" r="2.8"/><circle cx="54" cy="112" r="3.2"/><circle cx="36" cy="119" r="2.6"/>
+    </g>
+    <ellipse cx="202" cy="120" rx="44" ry="17" fill="#e8d9a8"/>
+    <ellipse cx="200" cy="116" rx="32" ry="13" fill="url(#isle)"/>
+    <g fill="#1e5c26">
+      <circle cx="188" cy="114" r="2.8"/><circle cx="204" cy="110" r="3.2"/><circle cx="216" cy="116" r="2.6"/>
+    </g>
+  </g>
+  <g stroke="#0a1526" stroke-width="1.6" stroke-linejoin="round">
+    <path d="M116 62 L80 84 L84 94 L114 82 Z" fill="url(#wing)"/>
+    <path d="M124 62 L160 84 L156 94 L126 82 Z" fill="url(#wing)"/>
+    <path d="M120 30 C124 46 126 64 124 82 L121 92 L119 92 L116 82 C114 64 116 46 120 30 Z" fill="url(#body)"/>
+    <path d="M120 30 C122 40 122 48 122 54 L118 54 C118 48 118 40 120 30 Z" fill="#f2762e" stroke="none"/>
+  </g>
+  <ellipse cx="120" cy="52" rx="3.6" ry="8" fill="#57c8f0" stroke="#0a1526" stroke-width="1.4"/>
+  <path d="M116 90 L120 102 L124 90 Z" fill="#ffb347" opacity="0.9"/>
+  <g stroke="#0a1526" stroke-width="1.4" stroke-linejoin="round">
+    <g transform="translate(42 34) rotate(38)">
+      <path d="M0 -11 L8 7 L3 5 L0 8 L-3 5 L-8 7 Z" fill="#ff4d4d"/>
+    </g>
+    <g transform="translate(198 34) rotate(-38)">
+      <path d="M0 -11 L8 7 L3 5 L0 8 L-3 5 L-8 7 Z" fill="#3db4ff"/>
+    </g>
+    <g transform="translate(28 78) rotate(58)">
+      <path d="M0 -11 L8 7 L3 5 L0 8 L-3 5 L-8 7 Z" fill="#ffc233"/>
+    </g>
+    <g transform="translate(212 78) rotate(-58)">
+      <path d="M0 -11 L8 7 L3 5 L0 8 L-3 5 L-8 7 Z" fill="#4ddf7a"/>
+    </g>
+  </g>
+  <g fill="rgba(255,255,255,0.75)">
+    <ellipse cx="74" cy="52" rx="15" ry="6"/><ellipse cx="167" cy="56" rx="13" ry="5.5"/>
+  </g>
+</svg>

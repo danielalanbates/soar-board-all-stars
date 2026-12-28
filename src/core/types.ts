@@ -1,6 +1,9 @@
 // Copyright (c) 2026 Daniel Bates / Bates LLC. All rights reserved.
 
-export type UpgradeKey = 'cannon' | 'rate' | 'power' | 'missiles' | 'shield' | 'armor' | 'magnet' | 'drones' | 'bombs';
+export type UpgradeKey =
+  | 'cannon' | 'rate' | 'power' | 'missiles' | 'shield' | 'armor' | 'magnet' | 'drones' | 'bombs'
+  | 'pierce' | 'splash' | 'thrusters' | 'reach' | 'regen' | 'nova' | 'beam' | 'tailgun' | 'sidepods'
+  | 'lucky' | 'greed' | 'scope' | 'flare' | 'bounty' | 'veteran';
 
 export type Loadout = Record<UpgradeKey, number>;
 
@@ -45,6 +48,11 @@ export interface Ship {
   fireCd: number;
   missileCd: number;
   droneCd: number;
+  tailCd: number;
+  novaCd: number;
+  beamCd: number;
+  flareCd: number;
+  regenTimer: number;
   score: number;
   kills: number;
 }
@@ -58,6 +66,20 @@ export interface Bullet {
   owner: number;
   kind: 'shot' | 'heavy' | 'missile' | 'drone';
   life: number;
+  /** Enemy ids this round has already pierced through. */
+  pierce?: number;
+  struck?: number[];
+  /** Splash rank of the firing ship, carried with the round. */
+  splash?: number;
+}
+
+export interface Beam {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  life: number;
+  slot: number;
 }
 
 export interface Hostile {

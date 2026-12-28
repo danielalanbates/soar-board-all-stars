@@ -1,0 +1,86 @@
+<!-- Copyright (c) 2026 Daniel Bates / Bates LLC. All rights reserved. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0d3a6e"/>
+      <stop offset="1" stop-color="#071f3e"/>
+    </linearGradient>
+    <linearGradient id="wing" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffb347"/>
+      <stop offset="1" stop-color="#f2600c"/>
+    </linearGradient>
+    <linearGradient id="body" x1="-1" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#6f7f96"/>
+      <stop offset="0.35" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#9fb2c8"/>
+    </linearGradient>
+    <linearGradient id="isle" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#63bc52"/>
+      <stop offset="1" stop-color="#2e7d32"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#sea)"/>
+  <g stroke="rgba(255,255,255,0.16)" stroke-width="3" fill="none" stroke-linecap="round">
+    <path d="M30 120 q18 -10 36 0 t36 0 t36 0"/>
+    <path d="M360 150 q18 -10 36 0 t36 0 t36 0"/>
+    <path d="M60 300 q18 -10 36 0 t36 0"/>
+    <path d="M380 330 q18 -10 36 0 t36 0"/>
+    <path d="M150 450 q18 -10 36 0 t36 0 t36 0"/>
+  </g>
+  <circle cx="256" cy="252" r="152" fill="none" stroke="rgba(255,190,60,0.4)" stroke-width="6" stroke-dasharray="14 10"/>
+  <g stroke="rgba(255,255,255,0.5)" stroke-width="13" fill="none" stroke-linecap="round">
+    <path d="M246 400 C210 350 185 320 150 292"/>
+    <path d="M266 400 C302 350 327 320 362 292"/>
+  </g>
+  <!-- islands -->
+  <g>
+    <ellipse cx="104" cy="438" rx="122" ry="54" fill="#e8d9a8"/>
+    <ellipse cx="100" cy="428" rx="90" ry="42" fill="url(#isle)"/>
+    <g fill="#1e5c26">
+      <circle cx="52" cy="420" r="7"/><circle cx="78" cy="408" r="6"/><circle cx="108" cy="418" r="7"/>
+      <circle cx="132" cy="406" r="6"/><circle cx="66" cy="436" r="6"/><circle cx="120" cy="438" r="7"/>
+      <circle cx="88" cy="440" r="5"/><circle cx="146" cy="428" r="5"/>
+    </g>
+    <ellipse cx="414" cy="462" rx="98" ry="42" fill="#e8d9a8"/>
+    <ellipse cx="410" cy="454" rx="72" ry="33" fill="url(#isle)"/>
+    <g fill="#1e5c26">
+      <circle cx="372" cy="448" r="6"/><circle cx="398" cy="440" r="7"/><circle cx="428" cy="446" r="6"/><circle cx="390" cy="462" r="5"/>
+    </g>
+  </g>
+  <!-- hero jet -->
+  <g stroke="#0a1526" stroke-width="3" stroke-linejoin="round">
+    <path d="M250 248 L118 330 L128 358 L244 320 Z" fill="url(#wing)"/>
+    <path d="M262 248 L394 330 L384 358 L268 320 Z" fill="url(#wing)"/>
+    <path d="M246 318 L208 374 L240 374 L250 342 Z" fill="#7a1420"/>
+    <path d="M266 318 L304 374 L272 374 L262 342 Z" fill="#7a1420"/>
+    <path d="M256 118 C269 170 275 232 270 302 L262 352 L250 352 L242 302 C237 232 243 170 256 118 Z" fill="url(#body)"/>
+    <path d="M256 118 C262 150 264 176 263 198 L249 198 C248 176 250 150 256 118 Z" fill="#f2762e" stroke="none"/>
+  </g>
+  <ellipse cx="256" cy="208" rx="13" ry="30" fill="#57c8f0" stroke="#0a1526" stroke-width="3"/>
+  <ellipse cx="251" cy="194" rx="4.5" ry="10" fill="rgba(255,255,255,0.85)"/>
+  <path d="M244 352 L256 392 L268 352 Z" fill="#ffb347" opacity="0.9"/>
+  <!-- squadron -->
+  <g stroke="#0a1526" stroke-width="2.5" stroke-linejoin="round">
+    <g transform="translate(102 108) rotate(38)">
+      <path d="M0 -24 L17 16 L6 11 L0 18 L-6 11 L-17 16 Z" fill="#ff4d4d"/>
+      <circle cx="0" cy="-4" r="4.5" fill="#57c8f0"/>
+    </g>
+    <g transform="translate(410 108) rotate(-38)">
+      <path d="M0 -24 L17 16 L6 11 L0 18 L-6 11 L-17 16 Z" fill="#3db4ff"/>
+      <circle cx="0" cy="-4" r="4.5" fill="#57c8f0"/>
+    </g>
+    <g transform="translate(66 282) rotate(62)">
+      <path d="M0 -24 L17 16 L6 11 L0 18 L-6 11 L-17 16 Z" fill="#ffc233"/>
+      <circle cx="0" cy="-4" r="4.5" fill="#57c8f0"/>
+    </g>
+    <g transform="translate(446 282) rotate(-62)">
+      <path d="M0 -24 L17 16 L6 11 L0 18 L-6 11 L-17 16 Z" fill="#4ddf7a"/>
+      <circle cx="0" cy="-4" r="4.5" fill="#57c8f0"/>
+    </g>
+  </g>
+  <g fill="rgba(255,255,255,0.75)">
+    <ellipse cx="150" cy="190" rx="34" ry="13"/><ellipse cx="176" cy="182" rx="24" ry="11"/>
+    <ellipse cx="368" cy="200" rx="30" ry="12"/><ellipse cx="344" cy="192" rx="20" ry="10"/>
+    <ellipse cx="330" cy="84" rx="26" ry="10"/>
+  </g>
+</svg>

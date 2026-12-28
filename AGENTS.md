@@ -26,10 +26,11 @@ Guide for any AI agent (Claude, Muse, or another) continuing this project. Every
 
 ## Current state
 
-- Version 1.1.1 pre-release.
-- Browser build: tested by headless screenshots of every biome, every boss type, pause, failure, victory, lobby and settings. No console errors. Unit tests pass.
+- Version 1.2.0 pre-release.
+- Browser build: tested by headless screenshots of every biome, every boss type, pause, failure, victory, lobby and settings, plus ship art at upgrade ranks 0, 5 and 10. No console errors. Unit tests pass.
 - Balance: computer pilots clear all five missions with 1, 2 and 4 pilots. See [docs/DESIGN.md](docs/DESIGN.md).
-- Not yet verified: Board hardware, the arrow piece's orientation mapping, the piece model, and the sound mix. A person has not listened to the sounds or the music.
+- Board hardware: the package installs and launches to the title screen (verified by a screenshot taken from the Board). Piece tracking tolerates short dropouts, and the active Piece Set Model is Arcade (`assets/models/`).
+- Not yet verified with people placing Pieces: pad joining with the Arcade model, the arrow piece's orientation mapping, and the sound mix. A person has not listened to the sounds or the music.
 
 ## Where to start
 

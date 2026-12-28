@@ -2,7 +2,7 @@
 // Every aircraft, boss and pickup is original vector art, painted once into a cache.
 import { PLAYER_COLORS, PLAYER_DARK } from '../core/const.ts';
 import type { BossKind, EnemyKind, Loadout, PickupKind } from '../core/types.ts';
-import { newLoadout, UPGRADE_KEYS, upgradeCount } from '../core/upgrades.ts';
+import { CANNON_PATTERNS, newLoadout, UPGRADE_KEYS, upgradeCount } from '../core/upgrades.ts';
 import { canvas, chamfer, disc, fillStroke, linear, mirror, oval, poly, radial, seam, text } from './draw.ts';
 import type { Ctx } from './draw.ts';
 
@@ -51,7 +51,10 @@ function roundel(g: Ctx, x: number, y: number, r: number, ring: string, center: 
 export function engines(l: Loadout): [number, number][] {
   const out: [number, number][] = [[0, 74]];
   if (l.rate >= 2) out.push([-20, 72], [20, 72]);
-  if (l.rate >= 4) out.push([-36, 66], [36, 66]);
+  if (l.rate >= 5) out.push([-36, 66], [36, 66]);
+  if (l.thrusters >= 3) out.push([-52, 62], [52, 62]);
+  if (l.thrusters >= 6) out.push([-66, 58], [66, 58]);
+  if (l.thrusters >= 9) out.push([-80, 54], [80, 54]);
   return out;
 }
 
@@ -85,11 +88,12 @@ function playerShip(slot: number, l: Loadout): Sprite {
       fillStroke(g, skin(g, 70, color, color, dark));
       for (const s of [-1, 1]) seam(g, [s * 10, -42, s * 36, -24], 'rgba(255,255,255,0.85)', 1.8);
     }
-    // rockets slung under the wings, noses ahead of the leading edge
+    // rockets slung under the wings, noses ahead of the leading edge; a second rail opens at rank 7
     for (const s of [-1, 1]) {
       for (let i = 0; i < l.missiles; i++) {
-        const x = s * (24 + i * 14);
-        const nose = wingEdge(Math.abs(x)) - 26;
+        const row = Math.floor(i / 6);
+        const x = s * (24 + (i % 6) * 11);
+        const nose = wingEdge(Math.abs(x)) - 26 + row * 18;
         poly(g, [x - 4.5, nose + 11, x, nose, x + 4.5, nose + 11]);
         fillStroke(g, '#e5484d', 'rgba(8,12,20,0.8)', 1.2);
         chamfer(g, x - 4.5, nose + 11, 9, 34, 1.5);
@@ -106,14 +110,20 @@ function playerShip(slot: number, l: Loadout): Sprite {
     seam(g, [-20, 8, -30, 40], 'rgba(0,0,0,0.3)');
     // gold stripes: one for each step of power
     for (const s of [-1, 1]) {
-      for (let i = 0; i < l.power; i++) seam(g, [s * 16, -1 + i * 9, s * 54, 34 + i * 4], '#ffd54a', 3.5);
+      for (let i = 0; i < l.power; i++) seam(g, [s * 16, -1 + i * 4.2, s * 52, 30 + i * 1.8], '#ffd54a', 3.2);
     }
-    // armor: plating along the leading edges at the second level
+    // armor: one steel diamond riveted along each leading edge per rank past the first plate
     if (l.armor >= 2) {
       for (const s of [-1, 1]) {
         poly(g, [s * 16, -10, s * 62, 34, s * 60, 42, s * 14, 1]);
         fillStroke(g, steel(g, s * 14, s * 62), '#1a2130', 1.6);
-        for (const k of [0.2, 0.5, 0.8]) disc(g, s * (15 + k * 45), -4 + k * 43, 1.6, '#1a2130');
+        for (let i = 0; i < l.armor - 1; i++) {
+          const t = (i + 1) / l.armor;
+          const cx = s * (17 + 43 * t);
+          const cy = -6 + 41 * t;
+          poly(g, [cx, cy - 5, cx + s * 6, cy, cx, cy + 5, cx - s * 6, cy]);
+          fillStroke(g, '#dfe7f2', '#1a2130', 1.2);
+        }
       }
     }
     // guns
@@ -122,12 +132,20 @@ function playerShip(slot: number, l: Loadout): Sprite {
       fillStroke(g, '#c9d3df', 'rgba(8,12,20,0.85)', 1.4);
       g.fillStyle = '#20252e';
       g.fillRect(x - width / 2 - 1, top - 3, width + 2, 6);
-      // glowing coils: one for each step of fire rate
-      g.fillStyle = '#ffb02e';
-      for (let i = 0; i < l.rate; i++) g.fillRect(x - width / 2 - 2, top + 7 + i * 6, width + 4, 3);
+      // glowing coils: one for each step of fire rate, heating from amber to white
+      for (let i = 0; i < l.rate; i++) {
+        g.fillStyle = i < 4 ? '#ffb02e' : i < 7 ? '#ffdf8a' : '#ffffff';
+        g.fillRect(x - width / 2 - 2, top + 5 + i * 3, width + 4, 2.2);
+      }
+      // splash warhead bands at the muzzle: one for each step of Splash
+      g.fillStyle = '#ff5a3c';
+      for (let i = 0; i < l.splash; i++) g.fillRect(x - width / 2 - 1, top + 3 + i * 2.4, width + 2, 1.8);
     };
-    const wingGuns = [[], [44], [46], [38, 58], [38, 58]][l.cannon - 1];
-    for (const x of wingGuns) for (const s of [-1, 1]) barrel(s * x, wingEdge(x) - 18, 7);
+    for (const off of CANNON_PATTERNS[l.cannon] ?? [0]) {
+      const w = 7 + (off >= 44 ? 2 : 0) + (l.cannon >= 8 ? 2 : 0);
+      if (off === 0) barrel(0, -92, l.cannon >= 6 ? w + 3 : w);
+      else for (const s of [-1, 1]) barrel(s * off, wingEdge(off) - 22, w);
+    }
     // tail planes
     mirror(g, [0, 26, 10, 30, 28, 58, 26, 64, 8, 56]);
     fillStroke(g, dark);
@@ -136,7 +154,7 @@ function playerShip(slot: number, l: Loadout): Sprite {
       chamfer(g, x - 6, y - 26, 12, 24, 3);
       fillStroke(g, steel(g, x - 6, x + 6), 'rgba(8,12,20,0.85)', 1.4);
     }
-    if (l.cannon % 2 === 1) barrel(0, -92, l.cannon === 5 ? 13 : 7);
+    // (the centre barrel, when the rank mounts one, is drawn with the wing pattern above)
     // fuselage
     mirror(g, [0, -70, 6, -54, 12, -28, 15, 6, 13, 40, 8, 60, 0, 62]);
     fillStroke(g, linear(g, -15, 0, 15, 0, [[0, '#ffffff'], [0.35, '#d5dfec'], [1, '#6f7f96']]));
@@ -156,9 +174,9 @@ function playerShip(slot: number, l: Loadout): Sprite {
     // nozzle
     chamfer(g, -9, 58, 18, 10, 3);
     fillStroke(g, '#39424f');
-    // magnet: a horseshoe on the spine that grows with each level
+    // magnet: a horseshoe on the spine that grows, with a new field arc every few ranks
     if (l.magnet > 0) {
-      const r = 5 + l.magnet * 1.6;
+      const r = 6 + l.magnet * 1.7;
       g.lineCap = 'butt';
       g.beginPath();
       g.moveTo(-r, 40);
@@ -166,20 +184,174 @@ function playerShip(slot: number, l: Loadout): Sprite {
       g.arc(0, 30, r, Math.PI, 0);
       g.lineTo(r, 40);
       g.strokeStyle = '#8a6cff';
-      g.lineWidth = 4 + l.magnet;
+      g.lineWidth = 4 + l.magnet * 0.7;
       g.stroke();
       g.fillStyle = '#ff6a5a';
-      for (const s of [-1, 1]) g.fillRect(s * r - (4 + l.magnet) / 2, 38, 4 + l.magnet, 6);
+      for (const s of [-1, 1]) g.fillRect(s * r - (4 + l.magnet * 0.7) / 2, 38, 4 + l.magnet * 0.7, 6);
+      g.strokeStyle = 'rgba(138,108,255,0.55)';
+      for (let i = 0; i < Math.ceil(l.magnet / 3); i++) {
+        g.beginPath();
+        g.arc(0, 30, r + 6 + i * 6, Math.PI * 1.12, Math.PI * 1.88);
+        g.lineWidth = 2.4;
+        g.stroke();
+      }
+    }
+    // Piercing lance: a spike on the nose that lengthens every rank
+    if (l.pierce > 0) {
+      const len = 6 + l.pierce * 2.2;
+      poly(g, [-4, -62, 0, -62 - len, 4, -62]);
+      fillStroke(g, '#7ce8ff', 'rgba(8,12,20,0.8)', 1.2);
+      if (l.pierce >= 5) orb(g, 0, -62 - len, 3, '#7ce8ff');
+    }
+    // Beam crystals blooming at the nose
+    if (l.beam > 0) {
+      for (const s of [-1, 1]) {
+        const cx = s * (10 + l.beam * 0.6);
+        const cy = -56;
+        const r = 3 + l.beam * 0.7;
+        poly(g, [cx, cy - r, cx + s * r * 0.7, cy, cx, cy + r, cx - s * r * 0.7, cy]);
+        fillStroke(g, '#c77dff', 'rgba(8,12,20,0.8)', 1.2);
+      }
+      if (l.beam >= 5) {
+        poly(g, [0, -66, 5, -56, 0, -48, -5, -56]);
+        fillStroke(g, '#e3b8ff', 'rgba(8,12,20,0.8)', 1.2);
+      }
+      if (l.beam >= 9) {
+        for (const s of [-1, 1]) {
+          poly(g, [s * 24, -48, s * 29, -40, s * 24, -33, s * 19, -40]);
+          fillStroke(g, '#c77dff', 'rgba(8,12,20,0.8)', 1);
+        }
+      }
+    }
+    // Scope whiskers: antennas that multiply and reach further each rank
+    if (l.scope > 0) {
+      for (const s of [-1, 1]) {
+        for (let i = 0; i < Math.ceil(l.scope / 2); i++) {
+          const ex = s * (18 + i * 5 + l.scope);
+          const ey = -58 - i * 4;
+          seam(g, [s * 14, -42, ex, ey], '#7bf1a8', 1.8);
+          orb(g, ex, ey, 2.4, '#7bf1a8');
+        }
+      }
+    }
+    // Side pods grow under the wings, a second smaller pod arrives at rank 6
+    if (l.sidepods > 0) {
+      for (const s of [-1, 1]) {
+        const w = 11 + l.sidepods;
+        chamfer(g, s * 52 - w / 2, wingEdge(52) - 4, w, 26, 3);
+        fillStroke(g, steel(g, s * 52 - w / 2, s * 52 + w / 2), 'rgba(8,12,20,0.85)', 1.4);
+        g.fillStyle = '#20252e';
+        g.fillRect(s * 52 - 3, wingEdge(52) - 10, 6, 7);
+        if (l.sidepods >= 6) {
+          chamfer(g, s * 34 - 4, wingEdge(34) + 2, 8, 18, 2);
+          fillStroke(g, '#5ce1b6', 'rgba(8,12,20,0.85)', 1.2);
+        }
+      }
+    }
+    // Nova reactor: a core orb with one orbiting node per rank
+    if (l.nova > 0) {
+      orb(g, 0, 18, 3 + l.nova * 1.1, '#54e0ff');
+      for (let i = 0; i < l.nova; i++) {
+        const a = (i / Math.max(1, l.nova)) * Math.PI * 2;
+        const rr = 10 + l.nova * 0.9;
+        disc(g, Math.cos(a) * rr, 18 + Math.sin(a) * rr, 2, '#aef3ff');
+      }
+    }
+    // Repair crosses stencilled on the wings, a pair every two ranks
+    if (l.regen > 0) {
+      g.fillStyle = '#3ddc68';
+      for (let i = 0; i < Math.ceil(l.regen / 2); i++) {
+        for (const s of [-1, 1]) {
+          const cx = s * (30 + i * 13);
+          const cy = 16 + i * 7;
+          g.fillRect(cx - 2, cy - 6, 4, 12);
+          g.fillRect(cx - 6, cy - 2, 12, 4);
+        }
+      }
+    }
+    // Cargo hooks at the wingtips, a bigger ring pair every two ranks
+    if (l.reach > 0) {
+      g.strokeStyle = '#c9a86a';
+      g.lineWidth = 2.4;
+      for (let i = 0; i < Math.ceil(l.reach / 2); i++) {
+        for (const s of [-1, 1]) {
+          g.beginPath();
+          g.arc(s * (58 - i * 11), 50 + i * 6, 3 + l.reach * 0.7, 0, Math.PI * 2);
+          g.stroke();
+        }
+      }
+    }
+    // Flares in tail tubes, a pair every two ranks
+    if (l.flare > 0) {
+      for (let i = 0; i < Math.ceil(l.flare / 2); i++) {
+        for (const s of [-1, 1]) {
+          chamfer(g, s * (18 + i * 9) - 2.5, 50, 5, 13, 1.5);
+          fillStroke(g, '#8a4a3a', 'rgba(8,12,20,0.85)', 1.1);
+          disc(g, s * (18 + i * 9), 50, 2.4, '#ff6a5a');
+        }
+      }
+    }
+    // Tail gun: one barrel per two ranks, splayed from the tail dome
+    if (l.tailgun > 0) {
+      disc(g, 0, 58, 6, '#39424f');
+      const n = Math.ceil(l.tailgun / 2);
+      g.fillStyle = '#20252e';
+      for (let i = 0; i < n; i++) {
+        const x = (i - (n - 1) / 2) * 7;
+        g.fillRect(x - 1.8, 60, 3.6, 9 + l.tailgun * 0.5);
+      }
+    }
+    // Lucky coins pinned along the spine
+    if (l.lucky > 0) {
+      for (let i = 0; i < l.lucky; i++) {
+        const s = i % 2 === 0 ? -1 : 1;
+        disc(g, s * (11 + (i % 5) * 2), -34 + Math.floor(i / 5) * 16 + (i % 2) * 4, 2.6, '#ffe066');
+      }
+    }
+    // Greed stars down the fuselage
+    if (l.greed > 0) {
+      for (let i = 0; i < Math.ceil(l.greed / 2); i++) {
+        const cy = -8 + i * 9;
+        poly(g, [0, cy - 5, 3.4, cy, 0, cy + 5, -3.4, cy]);
+        fillStroke(g, '#ffb703', 'rgba(8,12,20,0.7)', 1);
+      }
+    }
+    // Bounty bands across the spine
+    if (l.bounty > 0) {
+      g.fillStyle = '#e8b64c';
+      for (let i = 0; i < Math.ceil(l.bounty / 2); i++) {
+        g.fillRect(-(10 - i), -18 + i * 11, 20 - i * 2, 3.4);
+      }
+    }
+    // Veteran chevrons on the tail planes
+    if (l.veteran > 0) {
+      for (const s of [-1, 1]) {
+        for (let i = 0; i < l.veteran; i++) {
+          seam(g, [s * 8, 44 + i * 2.2, s * 24, 52 + i * 2.2], '#e8e3d3', 2);
+        }
+      }
+    }
+    // Smart bombs racked under the tail, one per bomb carried
+    if (l.bombs > 0) {
+      const n = Math.min(l.bombs, 10);
+      for (let i = 0; i < n; i++) {
+        const x = (i - (n - 1) / 2) * 12;
+        disc(g, x, 72, 4.2, '#15181d');
+        g.fillStyle = '#ffc233';
+        g.fillRect(x - 4.2, 70.4, 8.4, 2.4);
+        g.fillStyle = '#5a626d';
+        g.fillRect(x - 3, 66, 6, 3);
+      }
     }
     for (const side of [-1, 1]) {
       disc(g, side * 30, 27, 9.5, '#f4f1e6');
       text(g, String(slot + 1), side * 30, 28, 14, dark, 'center', 900);
     }
     // power also lights the nose
-    if (l.power > 0) orb(g, 0, -66, 3 + l.power * 1.7, '#ffc21a');
-    // shield emitters: wingtips, then tail, then nose
-    const emitters = [[64, 42], [27, 60], [13, -40]].slice(0, l.shield);
-    for (const [x, y] of emitters) for (const s of [-1, 1]) orb(g, s * x, y, 7, '#35a7ff');
+    if (l.power > 0) orb(g, 0, -66, 2.5 + l.power * 1.1, '#ffc21a');
+    // shield emitters walk the hull outline, one new orb per rank
+    const emitters: [number, number][] = [[64, 42], [58, 54], [40, 62], [20, 66], [13, -40], [34, -34], [0, -66], [48, -14], [54, 16], [30, 52]];
+    for (const [x, y] of emitters.slice(0, l.shield)) orb(g, x, y, 4.5 + l.shield * 0.35, '#35a7ff');
   });
 }
 
@@ -457,6 +629,98 @@ function icon(g: Ctx, kind: PickupKind): void {
       g.quadraticCurveTo(10, -16, 16, -12);
       g.stroke();
       break;
+    case 'pierce':
+      mirror(g, [0, -20, 5, -6, 5, 14, 0, 20]);
+      g.fill();
+      g.beginPath();
+      g.arc(0, 0, 15, 0, Math.PI * 2);
+      g.stroke();
+      break;
+    case 'splash':
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        g.beginPath();
+        g.moveTo(Math.cos(a) * 6, Math.sin(a) * 6);
+        g.lineTo(Math.cos(a) * 17, Math.sin(a) * 17);
+        g.stroke();
+      }
+      disc(g, 0, 0, 5, '#ffffff');
+      break;
+    case 'thrusters':
+      mirror(g, [0, -18, 9, 2, 14, 16, 0, 8]);
+      g.fill();
+      break;
+    case 'reach':
+      g.lineWidth = 7;
+      g.beginPath();
+      g.arc(0, -2, 12, Math.PI * 0.15, Math.PI * 1.5);
+      g.stroke();
+      break;
+    case 'regen': {
+      g.beginPath();
+      g.arc(0, 0, 16, 0, Math.PI * 2);
+      g.stroke();
+      g.fillRect(-4, -12, 8, 24);
+      g.fillRect(-12, -4, 24, 8);
+      break;
+    }
+    case 'nova':
+      disc(g, 0, 0, 7, '#ffffff');
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2;
+        disc(g, Math.cos(a) * 14, Math.sin(a) * 14, 2.6, '#ffffff');
+      }
+      break;
+    case 'beam':
+      poly(g, [4, -20, -8, 2, -1, 2, -4, 20, 8, -2, 1, -2]);
+      g.fill();
+      break;
+    case 'tailgun':
+      mirror(g, [0, -16, 6, -4, 6, 18, 3, 18]);
+      g.fill();
+      g.fillRect(-8, 8, 16, 6);
+      break;
+    case 'sidepods':
+      for (const s of [-1, 1]) {
+        chamfer(g, s * 11 - 5, -13, 10, 26, 3);
+        g.fill();
+      }
+      break;
+    case 'lucky':
+      disc(g, 0, 0, 15, '#ffffff');
+      disc(g, 0, 0, 9, '#20304a');
+      break;
+    case 'greed':
+      poly(g, [0, -19, 5, -6, 18, -5, 8, 4, 11, 17, 0, 9, -11, 17, -8, 4, -18, -5, -5, -6]);
+      g.fill();
+      break;
+    case 'scope':
+      g.beginPath();
+      g.arc(0, 0, 12, 0, Math.PI * 2);
+      g.stroke();
+      g.fillRect(-2, -19, 4, 10);
+      g.fillRect(-2, 9, 4, 10);
+      g.fillRect(-19, -2, 10, 4);
+      g.fillRect(9, -2, 10, 4);
+      break;
+    case 'flare':
+      for (const s of [-1, 1]) {
+        chamfer(g, s * 9 - 4, -6, 8, 20, 2);
+        g.fill();
+      }
+      disc(g, 0, -14, 3.4, '#ffffff');
+      break;
+    case 'bounty':
+      chamfer(g, -15, -10, 30, 22, 3);
+      g.fill();
+      g.fillStyle = '#20304a';
+      g.fillRect(-15, -3, 30, 6);
+      break;
+    case 'veteran':
+      for (let i = 0; i < 3; i++) {
+        seam(g, [-14, -8 + i * 9, 0, -15 + i * 9, 14, -8 + i * 9], '#ffffff', 4);
+      }
+      break;
     case 'repair':
       g.fillRect(-5, -15, 10, 30);
       g.fillRect(-15, -5, 30, 10);
@@ -477,6 +741,21 @@ export const PICKUP_TINT: Record<PickupKind, string> = {
   magnet: '#8a6cff',
   drones: '#2bc4b4',
   bombs: '#7b8494',
+  pierce: '#7ce8ff',
+  splash: '#ff8a3c',
+  thrusters: '#ffcf5c',
+  reach: '#c9a86a',
+  regen: '#3ddc68',
+  nova: '#54e0ff',
+  beam: '#c77dff',
+  tailgun: '#9aa7ba',
+  sidepods: '#5ce1b6',
+  lucky: '#ffe066',
+  greed: '#ffb703',
+  scope: '#7bf1a8',
+  flare: '#ff6a5a',
+  bounty: '#e8b64c',
+  veteran: '#e8e3d3',
 };
 
 /** A free-standing upgrade icon on its coloured badge, for HUD and hangar cards. */

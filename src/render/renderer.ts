@@ -11,6 +11,7 @@ import type { Ctx } from './draw.ts';
 import { Effects, glowSprite } from './fx.ts';
 import { drawHud, shipRing } from './hud.ts';
 import { drawScreen } from './screens.ts';
+import { droneOffsets } from '../core/upgrades.ts';
 import { Art, engines } from './sprites.ts';
 import type { Sprite } from './sprites.ts';
 
@@ -201,19 +202,28 @@ export class Renderer {
         continue;
       }
       const img = this.shots[b.owner] ?? this.shots[0];
-      // Power upgrades show in the size of the rounds.
-      const power = world.ship(b.owner)?.loadout.power ?? 0;
+      // Power upgrades show in the size of the rounds, Piercing in their length.
+      const owner = world.ship(b.owner)?.loadout;
+      const power = owner?.power ?? 0;
       const size = b.kind === 'drone' ? 0.6 : (b.kind === 'heavy' ? 1.35 : 1) * (1 + 0.2 * power);
+      const stretch = 1 + 0.09 * (owner?.pierce ?? 0);
       g.save();
       g.translate(b.x, b.y);
       g.rotate(Math.atan2(b.vx, -b.vy));
-      g.drawImage(img, -12 * size, -20 * size, 24 * size, 56 * size);
+      g.drawImage(img, -12 * size, -20 * size * stretch, 24 * size, 56 * size * stretch);
       g.restore();
+      if ((owner?.splash ?? 0) >= 5 && b.kind === 'shot') {
+        g.save();
+        g.globalCompositeOperation = 'lighter';
+        this.glow(g, this.ember, b.x, b.y, 26);
+        g.restore();
+      }
     }
 
     for (const s of world.ships) this.ship(g, v, s);
     for (const h of world.hostiles) this.hostile(g, h, t);
     this.lasers(g, world);
+    this.beams(g, world);
   }
 
   private enemy(g: Ctx, e: Enemy, t: number): void {
@@ -406,21 +416,21 @@ export class Renderer {
     const scale = piece ? PIECE_SCALE : 1;
     const cos = Math.cos(s.aim);
     const sin = Math.sin(s.aim);
+    const thrust = 1 + 0.07 * s.loadout.thrusters;
     engines(s.loadout).forEach(([x, y], i) => {
       const fx = s.x + (x * cos - y * sin) * scale;
       const fy = s.y + (x * sin + y * cos) * scale;
-      this.glow(g, this.flame, fx, fy, (i ? 18 : 26) * scale, ((i ? 34 : 52) + Math.random() * 30) * scale);
+      this.glow(g, this.flame, fx, fy, (i ? 18 : 26) * scale * thrust, ((i ? 34 : 52) + Math.random() * 30) * scale * thrust);
     });
     g.restore();
     g.save();
     g.globalAlpha = blink || s.warp > 0 ? 0.45 : 1;
     this.blit(g, this.art.ship(s.slot, s.loadout), s.x, s.y, s.aim, bank * scale, scale);
-    for (let i = 0; i < s.loadout.drones; i++) {
-      const side = i === 0 ? -1 : 1;
-      const x = s.x + side * 92;
-      const y = s.y + 10 + Math.sin(t * 4 + i * 3) * 5;
+    droneOffsets(s.loadout.drones).forEach(([dx, dy], i) => {
+      const x = s.x + dx * scale;
+      const y = s.y + dy * scale + Math.sin(t * 4 + i * 3) * 5;
       this.blit(g, this.art.players[s.slot], x, y, s.aim, 0.28, 0.28);
-    }
+    });
     g.restore();
     shipRing(g, s, piece, t);
     if (s.hull === 1 && Math.random() < 0.3) this.fx.trail(s.x, s.y + 40, 'smoke', 160, 34);
@@ -488,6 +498,32 @@ export class Renderer {
           g.stroke();
         }
       }
+      g.restore();
+    }
+  }
+
+  /** Player beam lances: a violet core inside the pilot's colour, gone in a blink. */
+  private beams(g: Ctx, world: World): void {
+    for (const b of world.beams) {
+      const a = Math.max(0, Math.min(1, b.life / 0.12));
+      g.save();
+      g.globalCompositeOperation = 'lighter';
+      g.lineCap = 'round';
+      g.beginPath();
+      g.moveTo(b.x1, b.y1);
+      g.lineTo(b.x2, b.y2);
+      g.strokeStyle = PLAYER_COLORS[b.slot];
+      g.globalAlpha = 0.35 * a;
+      g.lineWidth = 13;
+      g.stroke();
+      g.strokeStyle = '#c77dff';
+      g.globalAlpha = 0.8 * a;
+      g.lineWidth = 5;
+      g.stroke();
+      g.strokeStyle = '#ffffff';
+      g.globalAlpha = a;
+      g.lineWidth = 1.8;
+      g.stroke();
       g.restore();
     }
   }

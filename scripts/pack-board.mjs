@@ -20,4 +20,10 @@ if (!existsSync(model)) {
 
 run('npx', ['vite', 'build', '--mode', 'board']);
 copyFileSync(model, `${root}dist-board/model.tflite`);
-run('npx', ['web-pack', 'dist-board', '--package-id', 'org.batesai.soarboardallstars', '--name', 'Soar Board All Stars']);
+const pack = ['web-pack', 'dist-board', '--package-id', 'org.batesai.soarboardallstars', '--name', 'Soar Board All Stars'];
+const icon = `${root}assets/icon-512.png`;
+if (existsSync(icon)) {
+  copyFileSync(icon, `${root}dist-board/icon.png`);
+  pack.push('--icon', 'icon.png');
+}
+run('npx', pack);

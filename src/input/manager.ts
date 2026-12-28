@@ -18,7 +18,18 @@ export interface Seat {
   angle0: number;
   padIndex: number;
   pointer: string | null;
+  /** Seconds since this seat's Piece was last actually tracked. */
+  gone: number;
+  /** Seconds since the Piece vanished, measured on raw contacts for the bomb gesture. */
+  rawGone: number;
+  liftX: number;
+  liftY: number;
 }
+
+/** How long a tracked Piece may vanish (a flicker while sliding or turning it) before the ship counts as lifted. */
+export const PIECE_GRACE = 0.8;
+/** Furthest a returning Piece may be set down from its ship and still reclaim the seat. */
+export const REBIND_R = 900;
 
 export interface Piece {
   id: number;
@@ -86,6 +97,10 @@ export class InputManager {
       angle0: 0,
       padIndex: -1,
       pointer: null,
+      gone: 0,
+      rawGone: 0,
+      liftX: (W / 5) * (slot + 1),
+      liftY: H - 220,
       ...extra,
     };
     this.seats.set(slot, seat);
@@ -93,7 +108,9 @@ export class InputManager {
   }
 
   joinPiece(slot: number, piece: Piece): Seat {
-    return this.join(slot, 'piece', { contactId: piece.id, glyph: piece.glyph, angle0: piece.angle, x: piece.x, y: piece.y });
+    const x = clamp(piece.x, 40, W - 40);
+    const y = clamp(piece.y, 60, H - 40);
+    return this.join(slot, 'piece', { contactId: piece.id, glyph: piece.glyph, angle0: piece.angle, x, y, liftX: x, liftY: y });
   }
 
   leave(slot: number): void {
@@ -253,10 +270,12 @@ export class InputManager {
     for (const seat of this.seats.values()) {
       if (seat.source !== 'piece' || seat.contactId === null) continue;
       const p = this.pieces.get(seat.contactId);
-      if (p && p.glyph !== seat.glyph && Math.hypot(p.x - seat.x, p.y - seat.y) > 120) seat.contactId = null;
+      if (p && p.glyph !== seat.glyph && Math.hypot(p.x - seat.x, p.y - seat.y) > REBIND_R) seat.contactId = null;
     }
 
     // A lifted arrow that comes back (the tracker gives it a new contact) finds its own seat.
+    // The glyph a Piece reads as can change while it slides or turns, so distance leads and
+    // a matching glyph only breaks ties; the seat adopts whatever glyph it returns with.
     for (const seat of this.seats.values()) {
       if (seat.source !== 'piece' || (seat.contactId !== null && this.pieces.has(seat.contactId))) continue;
       let best: Piece | null = null;
@@ -264,8 +283,8 @@ export class InputManager {
       for (const p of this.pieces.values()) {
         if (this.claimed(p.id)) continue;
         const d = Math.hypot(p.x - seat.x, p.y - seat.y);
-        if (p.glyph !== seat.glyph && d > 120) continue;
-        const score = d + (p.glyph === seat.glyph ? 0 : 5000);
+        if (d > REBIND_R) continue;
+        const score = d + (p.glyph === seat.glyph ? 0 : 400);
         if (score < bd) {
           bd = score;
           best = p;
@@ -273,6 +292,7 @@ export class InputManager {
       }
       if (best) {
         seat.contactId = best.id;
+        seat.glyph = best.glyph;
         seat.angle0 = best.angle - (seat.aim * 180) / Math.PI;
       }
     }
@@ -281,9 +301,23 @@ export class InputManager {
       if (seat.source === 'piece') {
         const p = seat.contactId !== null ? this.pieces.get(seat.contactId) : undefined;
         if (p) {
-          seat.x = p.x;
-          seat.y = p.y;
+          // Back after a vanish: lifting a Piece and setting it straight back down nearby
+          // is the bomb gesture. A blink of the tracker is too quick to count.
+          if (seat.rawGone >= 0.25 && seat.rawGone <= 1.2 && Math.hypot(p.x - seat.liftX, p.y - seat.liftY) < 170) {
+            seat.bomb = true;
+          }
+          seat.rawGone = 0;
+          seat.gone = 0;
+          seat.x = clamp(p.x, 40, W - 40);
+          seat.y = clamp(p.y, 60, H - 40);
           seat.aim = clamp((wrap(p.angle - seat.angle0) * Math.PI) / 180, -MAX_AIM, MAX_AIM);
+        } else {
+          if (seat.rawGone === 0) {
+            seat.liftX = seat.x;
+            seat.liftY = seat.y;
+          }
+          seat.rawGone += dt;
+          seat.gone += dt;
         }
       } else if (seat.source === 'mouse') {
         seat.x = this.mouse.x;
@@ -309,7 +343,9 @@ export class InputManager {
   }
 
   present(seat: Seat): boolean {
-    if (seat.source === 'piece') return seat.contactId !== null && this.pieces.has(seat.contactId);
+    // A Piece seat stays present through a short tracking dropout and holds its last place,
+    // so ships do not blink out while their Piece is being slid or turned.
+    if (seat.source === 'piece') return seat.contactId !== null && (this.pieces.has(seat.contactId) || seat.gone < PIECE_GRACE);
     return true;
   }
 

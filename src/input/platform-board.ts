@@ -4,7 +4,7 @@ import { Board, BoardContactPhase } from '@board.fun/web-sdk';
 import type { Platform } from './platform.ts';
 
 const GAME_NAME = 'Soar Board All Stars';
-const VERSION = '1.1.1';
+const VERSION = '1.2.0';
 
 export function createPlatform(): Platform | null {
   if (!Board.isOnDevice) return null;

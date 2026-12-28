@@ -2,7 +2,7 @@
 
 Four-player air combat for the Board tabletop console and the browser. Each pilot flies an arrow piece, shoots down airplanes, jets, bombs and blimps, and chases a boss at the end of every mission. Upgrades float in during the fight, show on the ship, and stay with each pilot's arrow from one mission to the next.
 
-Status: version 1.1.1, pre-release. The browser build is tested. The Board build compiles but has not yet run on Board hardware. See [docs/ROADMAP.md](docs/ROADMAP.md).
+Status: version 1.2.0, pre-release. The browser build is tested. The Board build installs and launches on a Board; arrow-piece play on hardware is still being verified. See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Play
 
@@ -20,7 +20,7 @@ Open the web build in a browser, click Take Off, click a numbered pad, then clic
 
 On the Board, each pilot sets an arrow piece down to join. Lift a piece and set it back down to drop a smart bomb.
 
-Upgrade crates drift gently toward the nearest ship, but you still have to fly over them to collect them. Each upgrade adds a part to your ship: gun barrels, rocket racks, armor plates, shield emitters, boosters and longer wings. Guns never run out.
+Upgrade crates drift gently toward the nearest ship, but you still have to fly over them to collect them. There are 24 kinds of upgrade, each ranked up to 10, and every rank bolts a new visible part onto your ship: another barrel, a rocket tube, an armor diamond, a shield emitter, a wingman drone, a bomb on the tail rack, and more. Guns never run out.
 
 Every mission and boss has its own music. It can be switched off in Settings.
 

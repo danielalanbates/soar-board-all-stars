@@ -1,12 +1,12 @@
 // Copyright (c) 2026 Daniel Bates / Bates LLC. All rights reserved.
 import { PARK_AFTER, PLAYER_COLORS, PLAYER_NAMES, W } from '../core/const.ts';
 import type { Ship, UpgradeKey } from '../core/types.ts';
-import { maxHull, UPGRADES } from '../core/upgrades.ts';
+import { maxHull, UPGRADE_KEYS, UPGRADES } from '../core/upgrades.ts';
 import type { World } from '../core/world.ts';
 import { bombRect, hudRect, PAUSE_RECT } from '../app/view.ts';
 import { chamfer, disc, fillStroke, outlined, poly, text } from './draw.ts';
 import type { Ctx } from './draw.ts';
-import { paintBadge } from './sprites.ts';
+import { paintBadge, PICKUP_TINT } from './sprites.ts';
 
 /** Status ring drawn around a ship, wide enough to show past a physical Piece. */
 export function shipRing(g: Ctx, s: Ship, piece: boolean, time: number): void {
@@ -32,7 +32,7 @@ export function shipRing(g: Ctx, s: Ship, piece: boolean, time: number): void {
   }
   if (s.shield > 0) {
     g.strokeStyle = `rgba(110,205,255,${0.55 + Math.sin(time * 6) * 0.15})`;
-    g.lineWidth = 2 + s.shield * 2;
+    g.lineWidth = 2 + Math.min(s.shield, 6) * 1.6;
     g.beginPath();
     g.arc(0, 0, r - 14, 0, Math.PI * 2);
     g.stroke();
@@ -56,20 +56,28 @@ function panel(g: Ctx, world: World, s: Ship, time: number): void {
   text(g, `${PLAYER_NAMES[s.slot].toUpperCase()} ${s.slot + 1}`, r.x + 24, r.y + 18, 24, color, 'left', 900, 2);
   text(g, s.score.toLocaleString('en-US'), r.x + r.w - 96, r.y + 18, 26, '#ffffff', 'right', 800, 1);
 
-  // One badge for each kind of upgrade, with a mark for every level earned.
+  // The eight headline upgrades get badges with their rank; every other kind is a tinted
+  // tick below, brighter the higher its rank. The ship itself shows all of them in full.
   const l = s.loadout;
   const slotW = (r.w - 120) / BADGES.length;
   BADGES.forEach((key, i) => {
     const x = r.x + 24 + slotW * (i + 0.5);
-    const { min, max } = UPGRADES[key];
+    const { min } = UPGRADES[key];
     g.save();
     if (l[key] <= min) g.globalAlpha *= 0.28;
-    paintBadge(g, key, x, r.y + 52, 0.55);
+    paintBadge(g, key, x, r.y + 46, 0.5);
     g.restore();
-    for (let k = 0; k < max; k++) {
-      g.fillStyle = k < l[key] ? '#ffffff' : 'rgba(255,255,255,0.18)';
-      g.fillRect(x - (max * 7 - 2) / 2 + k * 7, r.y + 72, 5, 6);
-    }
+    text(g, `${l[key]}`, x, r.y + 66, 16, l[key] > min ? '#ffffff' : 'rgba(255,255,255,0.35)', 'center', 800);
+  });
+  const rest = UPGRADE_KEYS.filter((k) => !(BADGES as string[]).includes(k) && k !== 'bombs');
+  rest.forEach((key, i) => {
+    const { min, max } = UPGRADES[key];
+    const f = (l[key] - min) / Math.max(1, max - min);
+    const x = r.x + 24 + ((r.w - 120) / rest.length) * (i + 0.5);
+    g.globalAlpha = 0.22 + 0.78 * f;
+    g.fillStyle = PICKUP_TINT[key];
+    g.fillRect(x - 7, r.y + 74, 14, 5);
+    g.globalAlpha = 1;
   });
 
   const b = bombRect(s.slot);
