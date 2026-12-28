@@ -11,7 +11,7 @@
 
 The packer needs a Piece Set Model file named `model.tflite`. It comes from the Board developer portal at https://dev.board.fun, which needs a developer login. It is gitignored and must not be committed.
 
-The arrow piece is most likely the ship token in the "Board Arcade" piece set. That is unverified until a model file can be checked on a device.
+The model on hand is Ants Go Marching v0.1.3. It has been packed, installed and launched on the Board, and the title screen runs there. Whether the arrow piece belongs to this set is unverified until pieces are tried on the device; finger input works through the same model either way.
 
 The packer writes the app ID into `board.config.json`. Commit that file once it exists.
 
