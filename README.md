@@ -2,7 +2,7 @@
 
 Four-player air combat for the Board tabletop console and the browser. Each pilot flies an arrow piece, shoots down airplanes, jets, bombs and blimps, and chases a boss at the end of every mission. Upgrades float in during the fight, show on the ship, and stay with each pilot's arrow from one mission to the next.
 
-Status: version 1.1.0, pre-release. The browser build is tested. The Board build compiles but has not yet run on Board hardware. See [docs/ROADMAP.md](docs/ROADMAP.md).
+Status: version 1.1.1, pre-release. The browser build is tested. The Board build compiles but has not yet run on Board hardware. See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Play
 
@@ -36,6 +36,7 @@ npm run check          # type check
 npm run build          # dist/index.html: one self-contained file, no Board SDK
 npm run build:board    # dist-board/: Board build, includes the Board SDK
 npm run pack:board     # needs model.tflite, see docs/BOARD_DEVICE.md
+npm run push:board     # pack, install on the paired Board and launch
 ```
 
 Review shortcut: `?demo=4&level=3` opens a four-pilot computer demo at mission 3.

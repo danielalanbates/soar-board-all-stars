@@ -23,7 +23,13 @@ cp /path/to/model.tflite .         # local only, never committed
 npm run pack:board                 # produces the Board package
 ```
 
-Then install the package to a console with `board-connect`. Check the current CLI help before running it, since the beta may have changed.
+To push an update to the paired Board in one step:
+
+```
+npm run push:board
+```
+
+`scripts/push-board.sh` pairs with `board-connect` (tap Approve on the Board the first time; pairing is then saved on the computer), builds and packs with `scripts/pack-board.mjs`, installs the package with `--launch`, and saves a screenshot of the launched game to `release/board-launch.png`. It needs the `board-connect` CLI (`curl -fsSL https://dev.board.fun/connect/install | sh`) and `model.tflite`; without the model it stops before packing. Check the CLI help before running it, since the beta may have changed.
 
 ## Contacts
 
