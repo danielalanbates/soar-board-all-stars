@@ -1,6 +1,6 @@
 # Roadmap and pathways
 
-Current state: version 1.1.0 pre-release. The browser build is complete and tested in headless browsers. The Board build compiles but has not run on hardware.
+Current state: version 1.1.1 pre-release. The browser build is complete and tested in headless browsers. The Board build compiles but has not run on hardware.
 
 ## Pathway 1: Board hardware (highest priority)
 

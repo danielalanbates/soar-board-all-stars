@@ -1,6 +1,6 @@
 {
   "name": "soar-board-all-stars",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "private": true,
   "type": "module",
   "author": "Daniel Bates / Bates LLC <help@batesai.org>",
@@ -16,7 +16,8 @@
     "test": "node --test \"tests/*.test.ts\"",
     "build": "vite build && node scripts/single-file.mjs",
     "build:board": "vite build --mode board",
-    "pack:board": "node scripts/pack-board.mjs"
+    "pack:board": "node scripts/pack-board.mjs",
+    "push:board": "sh scripts/push-board.sh"
   },
   "engines": {
     "node": ">=23.6"
