@@ -342,6 +342,49 @@ export class Background {
   }
 
   drawWeather(g: Ctx, time: number): void {
+    if (this.theme === 'coast') {
+      // Passing showers slant across the patrol route.
+      g.strokeStyle = 'rgba(190,215,255,0.35)';
+      g.lineWidth = 2;
+      g.beginPath();
+      for (let i = 0; i < 90; i++) {
+        const x = (((i * 431.7 - time * 260) % W) + W) % W;
+        const y = (i * 167.3 + time * 900) % H;
+        g.moveTo(x, y);
+        g.lineTo(x - 12, y + 26);
+      }
+      g.stroke();
+      return;
+    }
+    if (this.theme === 'canyon') {
+      // Dust sheets race along the canyon floor.
+      g.fillStyle = 'rgba(232,196,140,0.28)';
+      for (let i = 0; i < 60; i++) {
+        const x = (((i * 389.1 + time * 520) % W) + W) % W;
+        const y = 620 + ((i * 211.7) % 380);
+        g.fillRect(x, y, 46 + (i % 4) * 18, 3);
+      }
+      return;
+    }
+    if (this.theme === 'strato') {
+      g.save();
+      g.globalCompositeOperation = 'lighter';
+      g.lineCap = 'round';
+      for (let i = 0; i < 3; i++) {
+        const f = ((time * 0.12 + i / 3) % 1 + 1) % 1;
+        const x = W * (0.85 - f * 0.7) + i * 160;
+        const y = H * (0.08 + f * 0.4);
+        g.strokeStyle = `rgba(200,220,255,${0.7 * (1 - f)})`;
+        g.lineWidth = 3;
+        g.beginPath();
+        g.moveTo(x, y);
+        g.lineTo(x + 90 * (1 - f) + 20, y - 40 * (1 - f) - 8);
+        g.stroke();
+        disc(g, x, y, 3.4, `rgba(235,240,255,${0.9 * (1 - f) + 0.1})`);
+      }
+      g.restore();
+      return;
+    }
     if (this.theme !== 'arctic') return;
     g.fillStyle = 'rgba(255,255,255,0.85)';
     for (let i = 0; i < 130; i++) {
