@@ -11,7 +11,7 @@
 
 The packer needs a Piece Set Model file named `model.tflite`. It comes from the Board developer portal at https://dev.board.fun, which needs a developer login. It is gitignored and must not be committed.
 
-The model on hand is Ants Go Marching v0.1.3. It has been packed, installed and launched on the Board, and the title screen runs there. Whether the arrow piece belongs to this set is unverified until pieces are tried on the device; finger input works through the same model either way.
+Four models are kept locally in `assets/models/` (gitignored): Arcade v1.4.2, Ants Go Marching v0.1.3, Chop Chop v1.4.0 and Magic Shop v0.2.1. Arcade is the active `model.tflite` in the project root: the arrow piece is expected to be a ship token of the Arcade set. Ants Go Marching was packed, installed and launched first, and the title screen runs on the Board either way; finger input works through the same model. Whether the arrow reads cleanly in the Arcade set is unverified until pieces are tried on the device.
 
 The packer writes the app ID into `board.config.json`. Commit that file once it exists.
 
@@ -29,7 +29,7 @@ To push an update to the paired Board in one step:
 npm run push:board
 ```
 
-`scripts/push-board.sh` pairs with `board-connect` (tap Approve on the Board the first time; pairing is then saved on the computer), builds and packs with `scripts/pack-board.mjs`, installs the package with `--launch`, and saves a screenshot of the launched game to `release/board-launch.png`. It needs the `board-connect` CLI (`curl -fsSL https://dev.board.fun/connect/install | sh`) and `model.tflite`; without the model it stops before packing. Check the CLI help before running it, since the beta may have changed.
+`scripts/push-board.sh` pairs with `board-connect` (tap Approve on the Board the first time; pairing is then saved on the computer), builds and packs with `scripts/pack-board.mjs`, installs the package with `--launch`, and saves a screenshot of the launched game to `release/board-launch.png`. It needs the `board-connect` CLI (`curl -fsSL https://dev.board.fun/connect/install | sh`) and `model.tflite`; without the model it stops before packing. Check the CLI help before running it, since the beta may have changed. The pack includes `assets/icon-512.png` (from `assets/icon.svg`) as the library icon.
 
 ## Contacts
 
@@ -45,7 +45,7 @@ The SDK reports contacts with these fields:
 
 ## Open items before a Board release
 
-1. Get `model.tflite` and check that the arrow piece's glyph matches the pilot pads.
+1. With the Arcade model installed, check that the arrow piece's glyph matches the pilot pads. Try the kept alternates in `assets/models/` if it does not.
 2. Check piece orientation on hardware. Fix the angle mapping in `InputManager` if it runs backwards.
 3. Check touch and piece input together on hardware.
 4. Check frame rate at 1920 × 1080 on the console.

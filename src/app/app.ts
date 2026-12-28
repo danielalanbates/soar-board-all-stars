@@ -11,6 +11,7 @@ import { applyUpgrade, offerUpgrades, UPGRADES } from '../core/upgrades.ts';
 import { World } from '../core/world.ts';
 import type { Audio } from '../audio/audio.ts';
 import type { TrackName } from '../audio/music.ts';
+import { PIECE_GRACE } from '../input/manager.ts';
 import type { InputManager, Nav, Seat } from '../input/manager.ts';
 import type { Platform, PlatformPauseResult } from '../input/platform.ts';
 import type { Renderer } from '../render/renderer.ts';
@@ -34,7 +35,7 @@ export class App {
   private acc = 0;
   private widgets: Widget[] = [];
   private focus = new Map<string, { id: string; slot: number }>();
-  private dwell = new Map<number, { id: string; t: number; fired: boolean }>();
+  private dwell = new Map<number, { id: string; t: number; fired: boolean; miss: number }>();
   private fresh = true;
   private offers = new Map<number, UpgradeKey[]>();
   private picks = new Map<number, UpgradeKey>();
@@ -42,6 +43,7 @@ export class App {
   private endTimer = 0;
   private lifted = new Map<number, number>();
   private joining = new Map<number, number>();
+  private joiningMiss = new Map<number, number>();
   /** Computer pilots for the preview mode. */
   private bots = 0;
   /** The player's campaign, set aside while the preview runs. */
@@ -427,7 +429,11 @@ export class App {
   /** Holding a Piece over a control presses it, as long as it was moved there on purpose. */
   private dwellPieces(dt: number): void {
     if (this.screen === 'play' || this.screen === 'intro') return;
-    for (const id of [...this.dwell.keys()]) if (!this.input.pieces.has(id)) this.dwell.delete(id);
+    // A Piece that blinks out of tracking for a moment pauses its dwell instead of losing it.
+    for (const [id, d] of [...this.dwell]) {
+      if (this.input.pieces.has(id)) d.miss = 0;
+      else if ((d.miss += dt) > PIECE_GRACE) this.dwell.delete(id);
+    }
     for (const p of this.input.pieces.values()) {
       const w = this.widgetAt(p.x, p.y);
       if (!w) {
@@ -437,7 +443,7 @@ export class App {
       let d = this.dwell.get(p.id);
       if (!d || d.id !== w.id) {
         // Pieces already resting on a control when a screen opens, or comes back, do not count.
-        d = { id: w.id, t: 0, fired: (this.fresh || this.returning) && w.style !== 'pad' };
+        d = { id: w.id, t: 0, fired: (this.fresh || this.returning) && w.style !== 'pad', miss: 0 };
         this.dwell.set(p.id, d);
       }
       d.t += dt;
@@ -484,10 +490,20 @@ export class App {
   /** A new arrow set down mid-mission joins after a short hold. */
   private dropIn(dt: number): void {
     const world = this.world!;
-    for (const id of [...this.joining.keys()]) if (!this.input.pieces.has(id) || this.input.claimed(id)) this.joining.delete(id);
+    // A flicker while an arrow is being set down pauses its joining instead of cancelling it.
+    for (const id of [...this.joining.keys()]) {
+      if (this.input.claimed(id)) {
+        this.joining.delete(id);
+        this.joiningMiss.delete(id);
+      } else if (!this.input.pieces.has(id) && (this.joiningMiss.get(id) ?? 0) + dt > PIECE_GRACE) {
+        this.joining.delete(id);
+        this.joiningMiss.delete(id);
+      }
+    }
     // input.update has already given a returning arrow its seat back, so whatever is unclaimed is new.
     for (const p of this.input.pieces.values()) {
       if (this.input.claimed(p.id)) continue;
+      this.joiningMiss.delete(p.id);
       const slot = this.input.freeSlot(p.glyph, this.campaign.arrows.map((a) => a.glyph));
       if (slot === null) return;
       const t = (this.joining.get(p.id) ?? 0) + dt;
@@ -593,13 +609,15 @@ export class App {
       widgets: this.widgets,
       focus: [...this.focus.values()],
       dwell: [...this.dwell.entries()]
-        .filter(([, d]) => !d.fired && d.t > 0.15 && !d.id.startsWith('pad:'))
+        .filter(([id, d]) => !d.fired && d.t > 0.15 && !d.id.startsWith('pad:') && this.input.pieces.has(id))
         .map(([id, d]) => ({ x: this.input.pieces.get(id)!.x, y: this.input.pieces.get(id)!.y, progress: d.t / DWELL })),
       seats: [...this.input.seats.values()].map((s) => ({ slot: s.slot, source: s.source, x: s.x, y: s.y, aim: s.aim, piece: s.source === 'piece' })),
-      joining: [...this.joining.entries()].map(([id, t]) => {
-        const p = this.input.pieces.get(id)!;
+      // A joining Piece may be mid-flicker: its ring simply waits with it until it is seen again.
+      joining: [...this.joining.entries()].flatMap(([id, t]) => {
+        const p = this.input.pieces.get(id);
+        if (!p) return [];
         const slot = this.input.freeSlot(p.glyph, this.campaign.arrows.map((a) => a.glyph)) ?? 0;
-        return { x: p.x, y: p.y, progress: t / DROP_IN, slot };
+        return [{ x: p.x, y: p.y, progress: t / DROP_IN, slot }];
       }),
       onBoard: !!this.platform,
       notice: this.platform?.loadFailed() ? 'Saved progress could not be read. This session will not be saved.' : undefined,

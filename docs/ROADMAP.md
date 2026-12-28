@@ -1,13 +1,13 @@
 # Roadmap and pathways
 
-Current state: version 1.1.1 pre-release. The browser build is complete and tested in headless browsers. The Board build compiles but has not run on hardware.
+Current state: version 1.2.0 pre-release. The browser build is complete and tested in headless browsers. The Board build installs and launches on a Board to the title screen; arrow-piece play there is still being verified.
 
 ## Pathway 1: Board hardware (highest priority)
 
 Goal: a verified Board build.
 
-1. Obtain `model.tflite` from the developer portal. See [BOARD_DEVICE.md](BOARD_DEVICE.md).
-2. Pack and install. Confirm the game starts and reaches the lobby.
+1. Piece Set Models are on hand in `assets/models/` (Arcade is the active `model.tflite`; Ants Go Marching, Chop Chop and Magic Shop are kept beside it). See [BOARD_DEVICE.md](BOARD_DEVICE.md).
+2. Pack and install: done, and the game reaches the title screen on the Board. `npm run push:board` repeats it in one step.
 3. Confirm arrow pieces join pilot pads, and that a lifted piece rebinds to its seat.
 4. Confirm the piece orientation mapping. Fix it if the aim runs backwards.
 5. Confirm fingers and pieces work together.

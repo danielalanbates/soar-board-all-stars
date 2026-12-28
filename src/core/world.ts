@@ -6,9 +6,9 @@ import { LEVELS } from './levels.ts';
 import { clamp, makeRng, range } from './rng.ts';
 import type { Rng } from './rng.ts';
 import type {
-  Boss, BossPart, Bullet, Enemy, Hostile, Laser, LevelDef, Participant, Pickup, PickupKind, PilotInput, Ship, SimEvent, UpgradeKey, Wave,
+  Beam, Boss, BossPart, Bullet, Enemy, Hostile, Laser, LevelDef, Participant, Pickup, PickupKind, PilotInput, Ship, SimEvent, UpgradeKey, Wave,
 } from './types.ts';
-import { applyUpgrade, canUpgrade, maxHull, UPGRADE_KEYS, upgradeCount } from './upgrades.ts';
+import { applyUpgrade, canUpgrade, CANNON_DAMAGE, CANNON_PATTERNS, droneOffsets, maxHull, UPGRADE_KEYS, upgradeCount } from './upgrades.ts';
 
 const BOMB_DAMAGE = 45;
 
@@ -22,6 +22,7 @@ export class World {
   enemies: Enemy[] = [];
   pickups: Pickup[] = [];
   lasers: Laser[] = [];
+  beams: Beam[] = [];
   boss: Boss | null = null;
   events: SimEvent[] = [];
   time = 0;
@@ -67,7 +68,7 @@ export class World {
       shieldTimer: 0,
       alive: true,
       respawn: 0,
-      invuln: 2.5,
+      invuln: 2.5 + 0.35 * p.loadout.veteran,
       present: true,
       absent: 0,
       liftX: x,
@@ -76,6 +77,11 @@ export class World {
       fireCd: 0,
       missileCd: 1,
       droneCd: 0.4,
+      tailCd: 0.3,
+      novaCd: 3,
+      beamCd: 0.6,
+      flareCd: 0.5,
+      regenTimer: 0,
       score: p.score,
       kills: 0,
     };
@@ -157,7 +163,11 @@ export class World {
 
   dropCrate(x: number, y: number): void {
     const hurt = this.ships.some((s) => s.alive && s.hull < maxHull(s.loadout));
-    this.spawnPickup(hurt && this.rng() < 0.2 ? 'repair' : this.randomUpgradeKind(), x, y);
+    // A Bounty pilot fattens the drop: extra crates ride along with the usual one.
+    const extras = this.ships.reduce((n, s) => n + Math.floor(s.loadout.bounty / 5), 0);
+    for (let i = 0; i <= extras; i++) {
+      this.spawnPickup(hurt && this.rng() < 0.2 ? 'repair' : this.randomUpgradeKind(), x + (i === 0 ? 0 : i % 2 ? 46 : -46), y);
+    }
     this.events.push({ t: 'crateDrop', x, y });
   }
 
@@ -367,6 +377,8 @@ export class World {
     if (this.status !== 'playing') return;
     this.time += dt;
     this.flash = Math.max(0, this.flash - dt);
+    for (const b of this.beams) b.life -= dt;
+    this.beams = this.beams.filter((b) => b.life > 0);
     this.runSchedule(dt);
     for (const s of this.ships) this.stepShip(s, inputs[s.slot], dt);
     this.stepBullets(dt);
@@ -397,9 +409,12 @@ export class World {
       }
       const nx = clamp(input.x, 40, W - 40);
       const ny = clamp(input.y, 60, H - 40);
-      s.vx += ((nx - s.x) / Math.max(dt, 1e-3) - s.vx) * 0.25;
-      s.x = nx;
-      s.y = ny;
+      // The ship answers its Piece (or stick) with a short, stiff pursuit; Thrusters stiffen it.
+      const chase = 1 - Math.exp(-(20 + 3 * s.loadout.thrusters) * dt);
+      const px = s.x;
+      s.x += (nx - s.x) * chase;
+      s.y += (ny - s.y) * chase;
+      s.vx += (((s.x - px) / Math.max(dt, 1e-3)) - s.vx) * 0.25;
       s.liftX = nx;
       s.liftY = ny;
       s.aim = clamp(input.aim, -MAX_AIM, MAX_AIM);
@@ -419,7 +434,7 @@ export class World {
           s.alive = true;
           s.hull = maxHull(s.loadout);
           s.shield = s.loadout.shield;
-          s.invuln = 3;
+          s.invuln = 3 + 0.35 * s.loadout.veteran;
           this.events.push({ t: 'respawn', x: s.x, y: s.y, slot: s.slot });
         }
       } else if (this.reserves > 0) {
@@ -441,6 +456,95 @@ export class World {
 
     if (wantBomb && s.loadout.bombs > 0) this.smartBomb(s);
     this.fireGuns(s, dt);
+    this.stepSpecials(s, dt);
+  }
+
+  /** Nova pulses, the beam lance, flares and the repair rig tick on their own clocks. */
+  private stepSpecials(s: Ship, dt: number): void {
+    const l = s.loadout;
+    if (l.regen > 0 && s.hull < maxHull(l)) {
+      s.regenTimer += dt;
+      if (s.regenTimer >= Math.max(5, 24 - 1.8 * l.regen)) {
+        s.regenTimer = 0;
+        s.hull++;
+        this.events.push({ t: 'pickup', x: s.x, y: s.y, slot: s.slot, kind: 'repair' });
+      }
+    }
+    if (l.nova > 0) {
+      s.novaCd -= dt;
+      if (s.novaCd <= 0) {
+        s.novaCd = Math.max(2.2, 7 - 0.45 * l.nova);
+        const r = 170 + 26 * l.nova;
+        const dmg = 5 + 2 * l.nova;
+        for (const e of this.enemies) {
+          if (!e.dead && e.kind !== 'supply' && (e.x - s.x) ** 2 + (e.y - s.y) ** 2 < r * r) this.damageEnemy(e, dmg, s.slot);
+        }
+        if (this.boss && !this.boss.entering && !this.boss.dying) {
+          for (const p of this.boss.parts) {
+            if (p.alive && (p.x - s.x) ** 2 + (p.y - s.y) ** 2 < r * r) this.damagePart(p, dmg * 0.5, s.slot);
+          }
+        }
+        this.events.push({ t: 'explosion', x: s.x, y: s.y, size: 2 });
+      }
+    }
+    if (l.beam > 0) {
+      s.beamCd -= dt;
+      if (s.beamCd <= 0) {
+        s.beamCd = 0.85;
+        this.fireBeam(s);
+      }
+    }
+    if (l.flare > 0) {
+      s.flareCd -= dt;
+      if (s.flareCd <= 0) {
+        s.flareCd = 1.1;
+        const r = 130 + 16 * l.flare;
+        let best: Hostile | null = null;
+        let bd = r * r;
+        for (const h of this.hostiles) {
+          const d = (h.x - s.x) ** 2 + (h.y - s.y) ** 2;
+          if (d < bd) {
+            bd = d;
+            best = h;
+          }
+        }
+        if (best) {
+          best.life = 0;
+          this.events.push({ t: 'explosion', x: best.x, y: best.y, size: 1 });
+        }
+      }
+    }
+  }
+
+  private fireBeam(s: Ship): void {
+    const l = s.loadout;
+    const range = 540 + 22 * l.beam;
+    const cone = 0.16 + 0.008 * l.beam;
+    const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+    type T = { x: number; y: number; d: number; part: BossPart | null; enemy: Enemy | null };
+    const cands: T[] = [];
+    const consider = (x: number, y: number, part: BossPart | null, enemy: Enemy | null) => {
+      const dx = x - s.x;
+      const dy = y - s.y;
+      const d = Math.hypot(dx, dy);
+      if (d > range || d < 1) return;
+      if (Math.abs(wrap(Math.atan2(dx, -dy) - s.aim)) > cone) return;
+      cands.push({ x, y, d, part, enemy });
+    };
+    for (const e of this.enemies) if (!e.dead && e.kind !== 'supply') consider(e.x, e.y, null, e);
+    if (this.boss && !this.boss.entering && !this.boss.dying) {
+      for (const p of this.boss.parts) if (p.alive) consider(p.x, p.y, p, null);
+    }
+    cands.sort((a, b) => a.d - b.d);
+    const hits = cands.slice(0, 1 + Math.floor(l.beam / 4));
+    if (!hits.length) return;
+    const dmg = 4 + 1.5 * l.beam;
+    for (const h of hits) {
+      if (h.enemy) this.damageEnemy(h.enemy, dmg, s.slot);
+      if (h.part) this.damagePart(h.part, dmg, s.slot);
+      this.beams.push({ x1: s.x, y1: s.y - 40, x2: h.x, y2: h.y, life: 0.12, slot: s.slot });
+    }
+    this.events.push({ t: 'laser', x: s.x, y: s.y - 60 });
   }
 
   private hasTargets(): boolean {
@@ -457,51 +561,84 @@ export class World {
     const l = s.loadout;
 
     const shoot = (dx: number, angle: number, damage: number, kind: Bullet['kind']) => {
-      const a = s.aim + angle;
+      let a = s.aim + angle;
+      // The Scope bends each round a little way toward the nearest target in front.
+      if (l.scope > 0 && (kind === 'shot' || kind === 'heavy')) {
+        let bd = 700 * 700;
+        let want = 0;
+        for (const e of this.enemies) {
+          if (e.dead || e.kind === 'supply') continue;
+          const dx2 = e.x - s.x;
+          const dy2 = e.y - s.y;
+          const d2 = dx2 * dx2 + dy2 * dy2;
+          if (d2 >= bd || dy2 > -40) continue;
+          bd = d2;
+          want = Math.atan2(dx2, -dy2);
+        }
+        const diff = Math.atan2(Math.sin(want - a), Math.cos(want - a));
+        a += Math.max(-0.05 * l.scope, Math.min(0.05 * l.scope, diff));
+      }
       const speed = kind === 'heavy' ? 1350 : 1550;
       const hit = damage * (1 + 0.2 * l.power);
-      this.bullets.push({ x: s.x + dx, y: s.y - 46, vx: Math.sin(a) * speed, vy: -Math.cos(a) * speed, damage: hit, owner: s.slot, kind, life: 1.2 });
+      this.bullets.push({
+        x: s.x + dx, y: s.y - 46, vx: Math.sin(a) * speed, vy: -Math.cos(a) * speed, damage: hit, owner: s.slot, kind, life: 1.2,
+        pierce: kind === 'shot' || kind === 'heavy' ? l.pierce : 0,
+        splash: l.splash,
+        struck: [],
+      });
     };
 
     if (s.fireCd <= 0) {
       s.fireCd = 0.135 / (1 + 0.13 * l.rate);
-      if (l.cannon === 1) shoot(0, 0, 2.2, 'shot');
-      else if (l.cannon === 2) {
-        shoot(-15, 0, 1.7, 'shot');
-        shoot(15, 0, 1.7, 'shot');
-      } else if (l.cannon === 3) {
-        shoot(0, 0, 2, 'shot');
-        shoot(-18, -0.13, 1.6, 'shot');
-        shoot(18, 0.13, 1.6, 'shot');
-      } else if (l.cannon === 4) {
-        shoot(-14, 0, 1.8, 'shot');
-        shoot(14, 0, 1.8, 'shot');
-        shoot(-26, -0.16, 1.5, 'shot');
-        shoot(26, 0.16, 1.5, 'shot');
-      } else {
-        shoot(0, 0, 3.2, 'heavy');
-        shoot(-20, -0.05, 1.8, 'shot');
-        shoot(20, 0.05, 1.8, 'shot');
-        shoot(-32, -0.22, 1.5, 'shot');
-        shoot(32, 0.22, 1.5, 'shot');
+      const pattern = CANNON_PATTERNS[l.cannon] ?? [0];
+      const dmg = CANNON_DAMAGE[l.cannon] ?? 2;
+      for (const off of pattern) {
+        if (off === 0) {
+          shoot(0, 0, dmg, 'shot');
+        } else {
+          const ang = Math.min(0.16, off * 0.0035);
+          shoot(-off, -ang, dmg, 'shot');
+          shoot(off, ang, dmg, 'shot');
+        }
+      }
+      if (l.sidepods > 0) {
+        const pd = 0.8 + 0.16 * l.sidepods;
+        shoot(-52, 0, pd, 'shot');
+        shoot(52, 0, pd, 'shot');
       }
       this.events.push({ t: 'shot', x: s.x, y: s.y, slot: s.slot });
+    }
+
+    s.tailCd -= dt;
+    if (l.tailgun > 0 && s.tailCd <= 0) {
+      s.tailCd = 0.3;
+      const n = Math.ceil(l.tailgun / 2);
+      for (let i = 0; i < n; i++) {
+        const spread = (i - (n - 1) / 2) * 0.18;
+        const a = s.aim + Math.PI + spread;
+        this.bullets.push({
+          x: s.x, y: s.y + 46, vx: Math.sin(a) * 900, vy: -Math.cos(a) * 900,
+          damage: 1.5 * (1 + 0.2 * l.power), owner: s.slot, kind: 'shot', life: 0.9, splash: l.splash, struck: [],
+        });
+      }
     }
 
     if (l.missiles > 0 && s.missileCd <= 0) {
       s.missileCd = 1.5;
       for (let i = 0; i < l.missiles; i++) {
         const side = i % 2 === 0 ? -1 : 1;
-        this.bullets.push({ x: s.x + side * (30 + i * 8), y: s.y, vx: side * 260, vy: -260, damage: 7, owner: s.slot, kind: 'missile', life: 2.6 });
+        this.bullets.push({
+          x: s.x + side * (30 + Math.floor(i / 2) * 14), y: s.y, vx: side * 260, vy: -260,
+          damage: 5 + 0.4 * l.missiles, owner: s.slot, kind: 'missile', life: 2.6, splash: l.splash, struck: [],
+        });
       }
       this.events.push({ t: 'missile', x: s.x, y: s.y, slot: s.slot });
     }
 
     if (l.drones > 0 && s.droneCd <= 0) {
       s.droneCd = 0.28;
-      for (let i = 0; i < l.drones; i++) {
-        const side = i === 0 ? -1 : 1;
-        this.bullets.push({ x: s.x + side * 92, y: s.y + 10, vx: 0, vy: -1300, damage: 1.1, owner: s.slot, kind: 'drone', life: 1.2 });
+      for (const [dx, dy] of droneOffsets(l.drones)) {
+        this.bullets.push({ x: s.x + dx, y: s.y + dy, vx: 0, vy: -1300, damage: 1.1, owner: s.slot, kind: 'drone', life: 1.2, splash: l.splash, struck: [] });
       }
     }
   }
@@ -558,15 +695,37 @@ export class World {
     return best;
   }
 
+  private splashBurst(x: number, y: number, rank: number, damage: number, owner: number, except: Enemy | BossPart | null): void {
+    if (rank <= 0) return;
+    const r = 42 + 9 * rank;
+    for (const e of this.enemies) {
+      if (e.dead || e.kind === 'supply' || e === except) continue;
+      if ((e.x - x) ** 2 + (e.y - y) ** 2 < r * r) this.damageEnemy(e, damage * 0.35, owner);
+    }
+    if (this.boss && !this.boss.entering && !this.boss.dying) {
+      for (const p of this.boss.parts) {
+        if (p.alive && p !== except && (p.x - x) ** 2 + (p.y - y) ** 2 < r * r) this.damagePart(p, damage * 0.35, owner);
+      }
+    }
+    this.events.push({ t: 'explosion', x, y, size: 1 });
+  }
+
   private hitTargets(b: Bullet): void {
     for (const e of this.enemies) {
       if (e.dead || e.kind === 'supply') continue;
+      if (b.struck?.includes(e.id)) continue;
       const reach = e.r + 8;
       if (Math.abs(e.x - b.x) > reach || Math.abs(e.y - b.y) > reach) continue;
       if ((e.x - b.x) ** 2 + (e.y - b.y) ** 2 > reach * reach || e.y < -20) continue;
-      b.life = 0;
       this.events.push({ t: 'hit', x: b.x, y: b.y, armored: SPECS[e.kind].size === 3 });
       this.damageEnemy(e, b.damage, b.owner);
+      this.splashBurst(b.x, b.y, b.splash ?? 0, b.damage, b.owner, e);
+      if ((b.pierce ?? 0) > 0) {
+        b.pierce = (b.pierce ?? 0) - 1;
+        (b.struck ??= []).push(e.id);
+        return;
+      }
+      b.life = 0;
       return;
     }
     const boss = this.boss;
@@ -577,6 +736,7 @@ export class World {
       const armored = p.kind === 'core' && coreArmored(boss);
       this.events.push({ t: 'hit', x: b.x, y: b.y, armored: true });
       this.damagePart(p, b.damage * (armored ? 0.35 : 1), b.owner);
+      this.splashBurst(b.x, b.y, b.splash ?? 0, b.damage, b.owner, p);
       return;
     }
   }
@@ -590,8 +750,9 @@ export class World {
     const spec = SPECS[e.kind];
     const ship = this.ship(owner);
     if (ship) {
-      ship.score += spec.score;
+      ship.score += Math.round(spec.score * (1 + 0.15 * ship.loadout.greed));
       ship.kills++;
+      if (ship.loadout.lucky > 0 && this.rng() < 0.025 * ship.loadout.lucky) this.spawnPickup('repair', e.x, e.y);
     }
     this.events.push({ t: 'explosion', x: e.x, y: e.y, size: spec.size });
     if (e.kind === 'mine') for (let i = 0; i < 8; i++) this.fire(e.x, e.y, (i / 8) * Math.PI * 2 + e.seed, 250, 'tracer');
@@ -742,10 +903,10 @@ export class World {
       let pullX = 0;
       let pullY = 0;
       if (s) {
-        const radius = 260 + 55 * s.loadout.magnet;
+        const radius = 260 + 38 * s.loadout.magnet;
         const d = Math.hypot(s.x - p.x, s.y - p.y) || 1;
         if (d < radius) {
-          const strength = (38 + 30 * s.loadout.magnet) * (0.35 + 0.65 * (1 - d / radius));
+          const strength = (38 + 22 * s.loadout.magnet) * (0.35 + 0.65 * (1 - d / radius));
           pullX = ((s.x - p.x) / d) * strength;
           pullY = ((s.y - p.y) / d) * strength;
         }
@@ -775,7 +936,8 @@ export class World {
 
   private tryCollect(p: Pickup): boolean {
     const s = this.collectorNear(p);
-    if (!s || (s.x - p.x) ** 2 + (s.y - p.y) ** 2 > GRAB_R ** 2) return false;
+    const grab = GRAB_R + 9 * (s?.loadout.reach ?? 0);
+    if (!s || (s.x - p.x) ** 2 + (s.y - p.y) ** 2 > grab * grab) return false;
     let kind = p.kind;
     if (kind === 'repair') {
       s.hull = Math.min(maxHull(s.loadout), s.hull + 1);

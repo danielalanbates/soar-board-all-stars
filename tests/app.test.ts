@@ -47,6 +47,31 @@ test('a new arrow can join while another pilot has lifted theirs', () => {
   assert.equal(input.claimed(2)?.slot, 1);
 });
 
+test('a new arrow joins even when tracking flickers while it is set down', () => {
+  const { input, run } = flying(400, 800);
+  input.setPieces([piece(2, 1400, 800, 4)]);
+  run(0.6);
+  input.setPieces([]);
+  run(0.4);
+  input.setPieces([piece(2, 1400, 800, 4)]);
+  run(0.8);
+  assert.equal(input.claimed(2)?.slot, 1);
+});
+
+test('a Piece settling on a pad through a flicker still claims it', () => {
+  const { input, run, click } = make();
+  click(960, 720);
+  run(0.1);
+  assert.equal((input as unknown as { seats: Map<number, unknown> }).seats.size, 0);
+  input.setPieces([piece(5, 240, 510)]);
+  run(0.2);
+  input.setPieces([]);
+  run(0.3);
+  input.setPieces([piece(5, 240, 510)]);
+  run(0.3);
+  assert.equal(input.claimed(5)?.slot, 0);
+});
+
 test('an arrow lying under Resume does not press it when the console menu closes', () => {
   const { app, input, run } = flying(960, 460);
   app.systemPause();
