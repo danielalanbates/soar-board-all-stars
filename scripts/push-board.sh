@@ -16,17 +16,31 @@ if [ -z "$BC" ]; then
   exit 1
 fi
 
-# Pairs once (tap Approve on the Board); a no-op when already paired.
-"$BC" pair --name soar-build
+# Pairs once (tap Approve on the Board) unless BOARD_HOST is given; a no-op when already paired.
+if [ -n "${BOARD_HOST:-}" ]; then
+  BOARD_FLAG="--board $BOARD_HOST"
+else
+  BOARD_FLAG=""
+  "$BC" pair --name soar-build
+fi
 
 # Builds dist-board/, packs <appId>.webapp.zip, writes board.config.json on first run.
 node scripts/pack-board.mjs
 
 ZIP=$(ls -t *.webapp.zip | head -n 1)
 echo "Installing $ZIP"
-"$BC" install "$ZIP" --launch
+if [ -n "$BOARD_FLAG" ]; then
+  "$BC" --board "$BOARD_HOST" install "$ZIP" --launch
+else
+  "$BC" install "$ZIP" --launch
+fi
 
 mkdir -p release
 cp "$ZIP" release/
-"$BC" screenshot --out release/board-launch.png || true
+sleep 5
+if [ -n "$BOARD_FLAG" ]; then
+  "$BC" --board "$BOARD_HOST" screenshot --out release/board-launch.png || true
+else
+  "$BC" screenshot --out release/board-launch.png || true
+fi
 echo "Done. Screenshot saved to release/board-launch.png"

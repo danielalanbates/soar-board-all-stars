@@ -1,0 +1,19 @@
+[
+  {
+    "name": "Harbour Lights",
+    "subtitle": "Community patrol over the evening harbour",
+    "theme": "coast",
+    "boss": "zeppelin",
+    "objective": { "kind": "bomber", "count": 2 },
+    "waves": [
+      { "at": 2, "type": "stream", "kind": "scout", "count": 8, "gap": 0.3, "from": "left" },
+      { "at": 8, "type": "supply" },
+      { "at": 12, "type": "formation", "kind": "fighter", "cols": 5, "rows": 2, "y": 180 },
+      { "at": 24, "type": "helix", "kind": "scout", "count": 10 },
+      { "at": 34, "type": "heavy", "kind": "bomber", "count": 2 },
+      { "at": 44, "type": "mines", "count": 8 },
+      { "at": 54, "type": "rush", "count": 4 },
+      { "at": 64, "type": "supply" }
+    ]
+  }
+]

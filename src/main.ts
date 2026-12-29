@@ -2,7 +2,7 @@
 import { createPlatform } from '#platform';
 import { App } from './app/app.ts';
 import { Audio } from './audio/audio.ts';
-import { parseCampaign } from './core/campaign.ts';
+import { loadWithBackup } from './core/campaign.ts';
 import { InputManager } from './input/manager.ts';
 import { Renderer } from './render/renderer.ts';
 
@@ -15,9 +15,10 @@ async function start(): Promise<void> {
   const renderer = new Renderer(el);
   const audio = new Audio();
 
-  const readLocal = (): string | null => {
+  const BACKUP = `${STORE}-backup`;
+  const readLocal = (key: string): string | null => {
     try {
-      return localStorage.getItem(STORE);
+      return localStorage.getItem(key);
     } catch {
       return null;
     }
@@ -26,6 +27,9 @@ async function start(): Promise<void> {
     if (platform) void platform.save(text);
     else {
       try {
+        // Keep the previous good save as a backup before overwriting.
+        const prev = localStorage.getItem(STORE);
+        if (prev) localStorage.setItem(BACKUP, prev);
         localStorage.setItem(STORE, text);
       } catch {
         // Private windows can refuse storage; the game still plays.
@@ -34,7 +38,7 @@ async function start(): Promise<void> {
   };
 
   const app = new App(input, renderer, audio, platform, persist);
-  app.setCampaign(parseCampaign(platform ? await platform.load() : readLocal()));
+  app.setCampaign(platform ? loadWithBackup(await platform.load(), null) : loadWithBackup(readLocal(STORE), readLocal(BACKUP)));
 
   window.addEventListener('resize', () => renderer.resize());
   window.addEventListener('keydown', (e) => {
@@ -121,16 +125,30 @@ async function start(): Promise<void> {
   const query = new URLSearchParams(location.search);
   const demo = Number(query.get('demo'));
   if (demo > 0) app.demo(demo, Number(query.get('level') ?? 1) - 1);
+  const challenge = Number(query.get('challenge'));
+  if (challenge > 0) app.startChallenge(challenge);
+  if (query.get('boss') === '1') app.debugSkipToBoss();
   (window as unknown as { soar: unknown }).soar = { app, input };
 
   let last = performance.now();
+  let crashed = false;
   const tick = (now: number) => {
     const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
     last = now;
-    app.frame(dt);
+    if (!crashed) {
+      try {
+        app.frame(dt);
+      } catch {
+        crashed = true;
+        app.setCrashNotice('Something went wrong — your saved progress is safe.');
+        app.pause();
+      }
+    }
     requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);
 }
 
-void start();
+void start().catch(() => {
+  document.body.innerHTML = '<main style="font-family:sans-serif;color:#e8f0ff;background:#0a1428;height:100vh;display:flex;align-items:center;justify-content:center;text-align:center;padding:2rem"><p>Sorry — Soar needs a canvas to fly.<br>Try a current browser with hardware acceleration on.</p></main>';
+});

@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Daniel Bates / Bates LLC. All rights reserved.
 // Every aircraft, boss and pickup is original vector art, painted once into a cache.
-import { PLAYER_COLORS, PLAYER_DARK } from '../core/const.ts';
+import { paletteVersion, PLAYER_COLORS, PLAYER_DARK } from '../core/const.ts';
 import type { BossKind, EnemyKind, Loadout, PickupKind } from '../core/types.ts';
 import { CANNON_PATTERNS, newLoadout, UPGRADE_KEYS, upgradeCount } from '../core/upgrades.ts';
 import { canvas, chamfer, disc, fillStroke, linear, mirror, oval, poly, radial, seam, text } from './draw.ts';
@@ -13,6 +13,14 @@ export interface Sprite {
   w: number;
   h: number;
 }
+
+export interface ShipStyle {
+  frame?: number;
+  livery?: number;
+  crest?: number;
+}
+
+export const CREST_COLORS = ['#50aaff', '#ffb838', '#b86bff', '#4ce898', '#84f0ff', '#ff5a4a'] as const;
 
 const SS = 2; // supersampling
 
@@ -69,13 +77,17 @@ function orb(g: Ctx, x: number, y: number, r: number, color: string): void {
 }
 
 /**
- * The player's arrow: a swept delta fighter, nose up. Every upgrade it carries
- * is bolted on where it can be seen.
+ * The player's arrow: one of four distinct airframes wearing custom paint and
+ * every bolted-on upgrade it carries.
  */
-function playerShip(slot: number, l: Loadout): Sprite {
+function playerShip(slot: number, l: Loadout, style: ShipStyle = {}): Sprite {
   const color = PLAYER_COLORS[slot];
   const dark = PLAYER_DARK[slot];
   const earned = upgradeCount(l);
+  const frame = Math.max(0, Math.min(3, Math.floor(style.frame ?? 0)));
+  const livery = Math.max(0, Math.min(5, Math.floor(style.livery ?? 0)));
+  const crest = Math.max(0, Math.min(5, Math.floor(style.crest ?? 0)));
+  const crestColor = CREST_COLORS[crest];
   return sprite(220, 210, (g) => {
     // A well-armed ship grows longer wings, then forward canards.
     if (earned >= 6) {
@@ -100,14 +112,72 @@ function playerShip(slot: number, l: Loadout): Sprite {
         fillStroke(g, '#f4f1e6', 'rgba(8,12,20,0.8)', 1.2);
       }
     }
-    // wings
-    mirror(g, [0, -26, 14, -12, 62, 34, 64, 46, 24, 40, 10, 48]);
-    fillStroke(g, skin(g, 130, color, color, dark));
-    // leading edge highlight
-    seam(g, [14, -12, 62, 34], 'rgba(255,255,255,0.8)', 2.2);
-    seam(g, [-14, -12, -62, 34], 'rgba(255,255,255,0.9)', 2.2);
-    seam(g, [20, 8, 30, 40], 'rgba(0,0,0,0.3)');
-    seam(g, [-20, 8, -30, 40], 'rgba(0,0,0,0.3)');
+    // Main wings, shaped by airframe.
+    if (frame === 1) {
+      // Valkyrie: aggressive forward-swept fang blades.
+      mirror(g, [0, -24, 16, -10, 38, 12, 68, -20, 72, -4, 56, 40, 22, 42, 10, 48]);
+      fillStroke(g, skin(g, 144, color, color, dark));
+      for (const s of [-1, 1]) {
+        seam(g, [s * 16, -10, s * 38, 12, s * 68, -20], 'rgba(255,255,255,0.88)', 2.2);
+        seam(g, [s * 24, 12, s * 40, 40], 'rgba(0,0,0,0.3)');
+      }
+    } else if (frame === 2) {
+      // Twin-Boom: broad straighter combat wings with dual armored wing booms.
+      mirror(g, [0, -24, 16, -14, 66, 8, 68, 30, 34, 36, 10, 46]);
+      fillStroke(g, skin(g, 136, color, color, dark));
+      for (const s of [-1, 1]) {
+        seam(g, [s * 16, -14, s * 66, 8], 'rgba(255,255,255,0.85)', 2.2);
+        chamfer(g, s * 38 - 7, -26, 14, 88, 5);
+        fillStroke(g, linear(g, s * 38 - 7, 0, s * 38 + 7, 0, [[0, '#ffffff'], [0.45, color], [1, dark]]), '#0e1624', 1.8);
+        disc(g, s * 38, 61, 4, '#242c3a');
+      }
+    } else if (frame === 3) {
+      // Starfighter: sharp swept stub wings with wingtip pods.
+      mirror(g, [0, -18, 14, -8, 62, 26, 60, 42, 24, 36, 10, 44]);
+      fillStroke(g, skin(g, 128, color, color, dark));
+      for (const s of [-1, 1]) {
+        seam(g, [s * 14, -8, s * 62, 26], 'rgba(255,255,255,0.88)', 2.2);
+        chamfer(g, s * 62 - 4, 12, 8, 34, 3);
+        fillStroke(g, steel(g, s * 62 - 4, s * 62 + 4), '#0e1624', 1.4);
+      }
+    } else {
+      // Interceptor: classic swept delta fighter.
+      mirror(g, [0, -26, 14, -12, 62, 34, 64, 46, 24, 40, 10, 48]);
+      fillStroke(g, skin(g, 130, color, color, dark));
+      seam(g, [14, -12, 62, 34], 'rgba(255,255,255,0.8)', 2.2);
+      seam(g, [-14, -12, -62, 34], 'rgba(255,255,255,0.9)', 2.2);
+      seam(g, [20, 8, 30, 40], 'rgba(0,0,0,0.3)');
+      seam(g, [-20, 8, -30, 40], 'rgba(0,0,0,0.3)');
+    }
+    // Custom wing paint livery (drawn across the active airframe).
+    for (const s of [-1, 1]) {
+      if (livery === 1) {
+        // Stripes: bold twin ivory racing bands.
+        seam(g, [s * 20, 4, s * 52, 32], '#fff7dc', 3.4);
+        seam(g, [s * 17, 13, s * 46, 38], crestColor, 2.4);
+      } else if (livery === 2) {
+        // Lightning: jagged electric bolt across the wing.
+        seam(g, [s * 16, 4, s * 36, 14, s * 28, 24, s * 56, 34], '#fff6a6', 2.8);
+      } else if (livery === 3) {
+        // Tiger: bold charcoal and gold predator stripes.
+        for (let k = 0; k < 3; k++) {
+          seam(g, [s * (18 + k * 12), 2 + k * 8, s * (28 + k * 12), 18 + k * 6], '#181c26', 3.8);
+          seam(g, [s * (19 + k * 12), 4 + k * 8, s * (27 + k * 12), 16 + k * 6], '#ffb838', 1.5);
+        }
+      } else if (livery === 4) {
+        // Chevrons: swept ace wing chevrons.
+        for (let k = 0; k < 2; k++) {
+          seam(g, [s * (22 + k * 14), 8 + k * 8, s * (34 + k * 14), 22 + k * 8, s * (20 + k * 14), 30 + k * 6], '#ffffff', 2.6);
+        }
+      } else if (livery === 5) {
+        // Ace Star: wingtip flash and 5-point star crest.
+        seam(g, [s * 48, 24, s * 60, 36], '#ffffff', 4.5);
+        const sx = s * 36;
+        const sy = 22;
+        poly(g, [sx, sy - 7, sx + 2, sy - 2, sx + 7, sy - 2, sx + 3, sy + 2, sx + 5, sy + 7, sx, sy + 4, sx - 5, sy + 7, sx - 3, sy + 2, sx - 7, sy - 2, sx - 2, sy - 2]);
+        fillStroke(g, '#fff7dc', 'rgba(8,12,20,0.7)', 1);
+      }
+    }
     // gold stripes: one for each step of power
     for (const s of [-1, 1]) {
       for (let i = 0; i < l.power; i++) seam(g, [s * 16, -1 + i * 4.2, s * 52, 30 + i * 1.8], '#ffd54a', 3.2);
@@ -146,8 +216,18 @@ function playerShip(slot: number, l: Loadout): Sprite {
       if (off === 0) barrel(0, -92, l.cannon >= 6 ? w + 3 : w);
       else for (const s of [-1, 1]) barrel(s * off, wingEdge(off) - 22, w);
     }
-    // tail planes
-    mirror(g, [0, 26, 10, 30, 28, 58, 26, 64, 8, 56]);
+    // tail planes (adapted per airframe)
+    if (frame === 1) {
+      mirror(g, [0, 28, 12, 24, 34, 54, 26, 66, 8, 56]);
+    } else if (frame === 2) {
+      g.fillStyle = dark;
+      g.fillRect(-38, 50, 76, 8);
+      mirror(g, [0, 28, 10, 32, 24, 58, 8, 56]);
+    } else if (frame === 3) {
+      mirror(g, [0, 24, 10, 28, 36, 56, 32, 66, 8, 54]);
+    } else {
+      mirror(g, [0, 26, 10, 30, 28, 58, 26, 64, 8, 56]);
+    }
     fillStroke(g, dark);
     // side boosters come with a faster gun cycle
     for (const [x, y] of engines(l).slice(1)) {
@@ -155,14 +235,15 @@ function playerShip(slot: number, l: Loadout): Sprite {
       fillStroke(g, steel(g, x - 6, x + 6), 'rgba(8,12,20,0.85)', 1.4);
     }
     // (the centre barrel, when the rank mounts one, is drawn with the wing pattern above)
-    // fuselage
-    mirror(g, [0, -70, 6, -54, 12, -28, 15, 6, 13, 40, 8, 60, 0, 62]);
+    // fuselage (Starfighter extends the needle nose)
+    const noseY = frame === 3 ? -82 : -70;
+    mirror(g, [0, noseY, 6, -54, 12, -28, 15, 6, 13, 40, 8, 60, 0, 62]);
     fillStroke(g, linear(g, -15, 0, 15, 0, [[0, '#ffffff'], [0.35, '#d5dfec'], [1, '#6f7f96']]));
-    // nose and spine in the player's colour
-    mirror(g, [0, -70, 6, -54, 8, -44, 0, -40]);
+    // nose and spine in the player's colour + crest accent collar
+    mirror(g, [0, noseY, 6, -54, 8, -44, 0, -40]);
     fillStroke(g, color, 'rgba(8,12,20,0.7)', 1.4);
     mirror(g, [0, 4, 6, 14, 4, 46, 0, 52]);
-    fillStroke(g, color, 'rgba(8,12,20,0.5)', 1);
+    fillStroke(g, crestColor, 'rgba(8,12,20,0.5)', 1);
     if (l.armor >= 1) {
       for (const s of [-1, 1]) {
         poly(g, [s * 9, -14, s * 19, -6, s * 20, 34, s * 10, 44]);
@@ -675,6 +756,21 @@ function icon(g: Ctx, kind: PickupKind): void {
       poly(g, [4, -20, -8, 2, -1, 2, -4, 20, 8, -2, 1, -2]);
       g.fill();
       break;
+    case 'flak':
+      disc(g, 0, 0, 5, '#ffffff');
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        g.beginPath();
+        g.moveTo(Math.cos(a) * 7, Math.sin(a) * 7);
+        g.lineTo(Math.cos(a) * 17, Math.sin(a) * 17);
+        g.stroke();
+        disc(g, Math.cos(a) * 20, Math.sin(a) * 20, 2.2, '#ffffff');
+      }
+      break;
+    case 'tesla':
+      poly(g, [6, -20, -10, 1, -1, 1, -6, 20, 10, -3, 1, -3]);
+      g.fill();
+      break;
     case 'tailgun':
       mirror(g, [0, -16, 6, -4, 6, 18, 3, 18]);
       g.fill();
@@ -725,6 +821,46 @@ function icon(g: Ctx, kind: PickupKind): void {
       g.fillRect(-5, -15, 10, 30);
       g.fillRect(-15, -5, 30, 10);
       break;
+    case 'ghost':
+      g.beginPath();
+      g.arc(0, -2, 13, Math.PI, 0);
+      g.lineTo(13, 14);
+      g.lineTo(5, 8);
+      g.lineTo(0, 14);
+      g.lineTo(-5, 8);
+      g.lineTo(-13, 14);
+      g.closePath();
+      g.fill();
+      break;
+    case 'brake':
+      g.beginPath();
+      g.arc(0, 0, 14, 0, Math.PI * 2);
+      g.stroke();
+      g.beginPath();
+      g.moveTo(0, 0);
+      g.lineTo(0, -10);
+      g.moveTo(0, 0);
+      g.lineTo(8, 3);
+      g.stroke();
+      break;
+    case 'lance':
+      g.beginPath();
+      g.moveTo(-13, 13);
+      g.lineTo(13, -13);
+      g.stroke();
+      g.beginPath();
+      g.moveTo(-6, 6);
+      g.lineTo(6, -6);
+      g.moveTo(-13, -2);
+      g.lineTo(-2, -13);
+      g.stroke();
+      break;
+    case 'halo':
+      g.beginPath();
+      g.ellipse(0, -8, 13, 5, 0, 0, Math.PI * 2);
+      g.stroke();
+      g.fillRect(-5, 2, 10, 12);
+      break;
     default:
       break;
   }
@@ -756,6 +892,12 @@ export const PICKUP_TINT: Record<PickupKind, string> = {
   flare: '#ff6a5a',
   bounty: '#e8b64c',
   veteran: '#e8e3d3',
+  ghost: '#b8c7e8',
+  brake: '#6ac8ff',
+  lance: '#ff9de2',
+  halo: '#fff3b0',
+  flak: '#ffb13b',
+  tesla: '#7fd4ff',
 };
 
 /** A free-standing upgrade icon on its coloured badge, for HUD and hangar cards. */
@@ -925,15 +1067,18 @@ export class Art {
   ace = aceJet();
   private pickupCache = new Map<PickupKind, Sprite>();
 
-  /** A pilot's ship wearing its upgrades. Repainted only when the loadout changes. */
-  ship(slot: number, l: Loadout): Sprite {
-    const key = `${slot}:${UPGRADE_KEYS.map((k) => (k === 'bombs' ? '' : l[k])).join()}`;
+  /** A pilot's ship wearing its upgrades and custom paint. Repainted only when they change. */
+  ship(slot: number, l: Loadout, style?: ShipStyle): Sprite {
+    const f = Math.max(0, Math.min(3, Math.floor(style?.frame ?? 0)));
+    const liv = Math.max(0, Math.min(5, Math.floor(style?.livery ?? 0)));
+    const cr = Math.max(0, Math.min(5, Math.floor(style?.crest ?? 0)));
+    const key = `${paletteVersion}:${slot}:${f}:${liv}:${cr}:${UPGRADE_KEYS.map((k) => (k === 'bombs' ? '' : l[k])).join()}`;
     let s = this.fleet.get(key);
     if (!s) {
-      s = playerShip(slot, l);
+      s = playerShip(slot, l, { frame: f, livery: liv, crest: cr });
       this.fleet.set(key, s);
       // Keep only the recent few so a long session does not pile up canvases.
-      if (this.fleet.size > 16) this.fleet.delete(this.fleet.keys().next().value!);
+      if (this.fleet.size > 32) this.fleet.delete(this.fleet.keys().next().value!);
     }
     return s;
   }

@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Daniel Bates / Bates LLC. All rights reserved.
 // Turns Pieces, fingers, mouse, keyboards and gamepads into up to four pilots.
-import { H, MAX_AIM, MAX_PLAYERS, W } from '../core/const.ts';
+import { H, MAX_AIM, MAX_PLAYERS, W, wrapAngle } from '../core/const.ts';
 import { clamp } from '../core/rng.ts';
 import type { PilotInput } from '../core/types.ts';
 
@@ -24,6 +24,9 @@ export interface Seat {
   rawGone: number;
   liftX: number;
   liftY: number;
+  /** Last tracked Piece angle (degrees), and the angle when it was lifted. */
+  lastAngle: number;
+  liftAngle: number;
 }
 
 /** How long a tracked Piece may vanish (a flicker while sliding or turning it) before the ship counts as lifted. */
@@ -69,6 +72,25 @@ export class InputManager {
   private taps: Tap[] = [];
   private navs: Nav[] = [];
   private padPrev = new Map<number, boolean[]>();
+  /** Lift-and-set-back bomb window in seconds (settings pick 0.3 / 0.55 / 0.8). */
+  bombGestureMax = 0.55;
+  /** Assist mode passthrough for every seat. */
+  assist = false;
+  /** Aim transforms for non-Piece seats (settings). */
+  invertAim = false;
+  aimSens = 1;
+  /** Touch drag gain multiplier. */
+  fingerGain = 1.15;
+  /** Gamepad stick deadzone. */
+  padDeadVal = 0.18;
+  /** WASD bomb key override. */
+  bombKey1: string | null = null;
+  /** Left-hand mouse: left button bombs, right button interacts. */
+  mouseSwap = false;
+  /** Gamepad list provider; tests substitute fakes. */
+  pads = (): Gamepad[] => (typeof navigator !== 'undefined' && navigator.getGamepads ? (navigator.getGamepads() as Gamepad[]) : []);
+  /** Contacts lost this session: the flicker counter for the debug line. */
+  liftCount = 0;
 
   seatFor(source: Source, padIndex = -1): Seat | undefined {
     for (const s of this.seats.values()) if (s.source === source && (source !== 'pad' || s.padIndex === padIndex)) return s;
@@ -101,6 +123,8 @@ export class InputManager {
       rawGone: 0,
       liftX: (W / 5) * (slot + 1),
       liftY: H - 220,
+      lastAngle: 0,
+      liftAngle: 0,
       ...extra,
     };
     this.seats.set(slot, seat);
@@ -110,7 +134,7 @@ export class InputManager {
   joinPiece(slot: number, piece: Piece): Seat {
     const x = clamp(piece.x, 40, W - 40);
     const y = clamp(piece.y, 60, H - 40);
-    return this.join(slot, 'piece', { contactId: piece.id, glyph: piece.glyph, angle0: piece.angle, x, y, liftX: x, liftY: y });
+    return this.join(slot, 'piece', { contactId: piece.id, glyph: piece.glyph, angle0: piece.angle, x, y, liftX: x, liftY: y, lastAngle: piece.angle, liftAngle: piece.angle });
   }
 
   leave(slot: number): void {
@@ -119,6 +143,21 @@ export class InputManager {
 
   reset(): void {
     this.seats.clear();
+  }
+
+  /** The input source holding a slot, for bot take-over decisions. */
+  sourceOf(slot: number): Source | undefined {
+    return this.seats.get(slot)?.source;
+  }
+
+  claimedSlot(slot: number): boolean {
+    return this.seats.has(slot);
+  }
+
+  /** The seat a physical arrow (by glyph) belongs to, whatever contact it currently has. */
+  seatByGlyph(glyph: number): Seat | undefined {
+    for (const seat of this.seats.values()) if (seat.source === 'piece' && seat.glyph === glyph) return seat;
+    return undefined;
   }
 
   claimed(contactId: number): Seat | undefined {
@@ -157,8 +196,8 @@ export class InputManager {
     if (!p) return;
     for (const s of this.seats.values()) {
       if (s.pointer !== id) continue;
-      s.x = clamp(s.x + (x - p.x) * 1.15, 40, W - 40);
-      s.y = clamp(s.y + (y - p.y) * 1.15, 60, H - 40);
+      s.x = clamp(s.x + (x - p.x) * this.fingerGain, 40, W - 40);
+      s.y = clamp(s.y + (y - p.y) * this.fingerGain, 60, H - 40);
     }
     p.x = x;
     p.y = y;
@@ -175,14 +214,15 @@ export class InputManager {
 
   mouseDown(x: number, y: number, button: number): void {
     this.mouse = { x, y };
-    if (button === 2) this.queueBombFor(this.seatFor('mouse'));
-    else this.taps.push({ x, y, mouse: true });
+    const bombButton = this.mouseSwap ? 0 : 2;
+    if (button === bombButton) this.queueBombFor(this.seatFor('mouse'));
+    else if (button === 0 || button === 2) this.taps.push({ x, y, mouse: true });
   }
 
   /** The wheel turns the mouse pilot's arrow, standing in for turning a Piece. */
   wheel(delta: number): void {
     const seat = this.seatFor('mouse');
-    if (seat) seat.aim = clamp(seat.aim + clamp(delta * 0.0025, -0.15, 0.15), -MAX_AIM, MAX_AIM);
+    if (seat) seat.aim = wrapAngle(seat.aim + clamp(delta * 0.0025, -0.15, 0.15));
   }
 
   keyDown(code: string, repeat: boolean): boolean {
@@ -197,7 +237,8 @@ export class InputManager {
       }
     }
     for (const device of ['keys1', 'keys2'] as const) {
-      if (KEYS[device].bomb !== code) continue;
+      const bombCode = device === 'keys1' && this.bombKey1 ? this.bombKey1 : KEYS[device].bomb;
+      if (bombCode !== code) continue;
       used = true;
       if (!repeat) this.queueBombFor(this.seatFor(device));
     }
@@ -208,6 +249,23 @@ export class InputManager {
 
   keyUp(code: string): void {
     this.keys.delete(code);
+  }
+
+  isDown(code: string): boolean {
+    return this.keys.has(code);
+  }
+
+  /** Rumble a seat's gamepad, when it has one. */
+  rumbleSlot(slot: number, durationMs: number, strong: number, weak: number): void {
+    const seat = this.seats.get(slot);
+    if (!seat || seat.source !== 'pad') return;
+    const pad = this.pads().find((p) => p && p.index === seat.padIndex);
+    const actuator = (pad as Gamepad & { vibrationActuator?: { playEffect(t: string, p: object): Promise<string> } } | undefined)?.vibrationActuator;
+    try {
+      void actuator?.playEffect('dual-rumble', { duration: durationMs, startDelay: 0, strongMagnitude: strong, weakMagnitude: weak });
+    } catch {
+      // Rumble is a garnish; a pad without actuators just stays quiet.
+    }
   }
 
   releaseAll(): void {
@@ -236,7 +294,7 @@ export class InputManager {
 
   private pollPads(): Map<number, Gamepad> {
     const out = new Map<number, Gamepad>();
-    const list = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : [];
+    const list = this.pads();
     for (const pad of list) {
       if (!pad || !pad.connected) continue;
       out.set(pad.index, pad);
@@ -271,6 +329,21 @@ export class InputManager {
       if (seat.source !== 'piece' || seat.contactId === null) continue;
       const p = this.pieces.get(seat.contactId);
       if (p && p.glyph !== seat.glyph && Math.hypot(p.x - seat.x, p.y - seat.y) > REBIND_R) seat.contactId = null;
+      // An arrow that returns after a lift wearing a different glyph is not this seat's arrow.
+      else if (p && p.glyph !== seat.glyph && seat.rawGone > 0) seat.contactId = null;
+    }
+
+    // A returning arrow finds its own seat by glyph first: the physical arrow is the
+    // identity, wherever on the board it was set down. Distance matching below is
+    // only a fallback for a misread glyph, and must never steal an arrow whose
+    // glyph belongs to another seat.
+    for (const p of this.pieces.values()) {
+      if (this.claimed(p.id)) continue;
+      const seat = this.seatByGlyph(p.glyph);
+      if (!seat) continue;
+      if (seat.contactId !== null && this.pieces.has(seat.contactId)) continue;
+      seat.contactId = p.id;
+      seat.angle0 = p.angle - (seat.aim * 180) / Math.PI;
     }
 
     // A lifted arrow that comes back (the tracker gives it a new contact) finds its own seat.
@@ -282,6 +355,8 @@ export class InputManager {
       let bd = Infinity;
       for (const p of this.pieces.values()) {
         if (this.claimed(p.id)) continue;
+        // Never bind a distance fallback to an arrow that owns a different seat.
+        if (this.seatByGlyph(p.glyph)) continue;
         const d = Math.hypot(p.x - seat.x, p.y - seat.y);
         if (d > REBIND_R) continue;
         const score = d + (p.glyph === seat.glyph ? 0 : 400);
@@ -303,18 +378,30 @@ export class InputManager {
         if (p) {
           // Back after a vanish: lifting a Piece and setting it straight back down nearby
           // is the bomb gesture. A blink of the tracker is too quick to count.
-          if (seat.rawGone >= 0.25 && seat.rawGone <= 1.2 && Math.hypot(p.x - seat.liftX, p.y - seat.liftY) < 170) {
+          // Twisting the Piece a quarter-turn while lifted counts too.
+          const nearLift = Math.hypot(p.x - seat.liftX, p.y - seat.liftY) < 170;
+          const twisted = Math.abs(wrap(p.angle - seat.liftAngle)) > 80;
+          if (seat.rawGone >= 0.25 && seat.rawGone <= 1.2 && nearLift && (twisted || seat.rawGone <= this.bombGestureMax)) {
             seat.bomb = true;
           }
           seat.rawGone = 0;
           seat.gone = 0;
+          seat.lastAngle = p.angle;
           seat.x = clamp(p.x, 40, W - 40);
           seat.y = clamp(p.y, 60, H - 40);
-          seat.aim = clamp((wrap(p.angle - seat.angle0) * Math.PI) / 180, -MAX_AIM, MAX_AIM);
+          // Turning the arrow rotates the jet through the full 360 degrees:
+          // the Piece angle maps one-to-one onto the aim circle. A two-degree
+          // deadband around straight-up holds steady flight, and the angle
+          // eases the short way round so a trembling hand does not whip the guns.
+          const targetAim = (wrap(p.angle - seat.angle0) * Math.PI) / 180;
+          const settled = Math.abs(targetAim) < 0.035 ? 0 : targetAim;
+          seat.aim = wrapAngle(seat.aim + wrapAngle(settled - seat.aim) * 0.55);
         } else {
           if (seat.rawGone === 0) {
             seat.liftX = seat.x;
             seat.liftY = seat.y;
+            seat.liftAngle = seat.lastAngle;
+            this.liftCount++;
           }
           seat.rawGone += dt;
           seat.gone += dt;
@@ -330,14 +417,14 @@ export class InputManager {
         seat.x = clamp(seat.x + dx * speed * dt, 40, W - 40);
         seat.y = clamp(seat.y + dy * speed * dt, 60, H - 40);
         const turn = (this.keys.has(map.aimR) ? 1 : 0) - (this.keys.has(map.aimL) ? 1 : 0);
-        seat.aim = clamp(seat.aim + turn * 1.8 * dt, -MAX_AIM, MAX_AIM);
+        seat.aim = wrapAngle(seat.aim + turn * 3.4 * dt);
       } else if (seat.source === 'pad') {
         const pad = pads.get(seat.padIndex);
         if (!pad) continue;
-        const dead = (v: number) => (Math.abs(v) < 0.18 ? 0 : v);
+        const dead = (v: number) => (Math.abs(v) < this.padDeadVal ? 0 : v);
         seat.x = clamp(seat.x + dead(pad.axes[0] ?? 0) * 820 * dt, 40, W - 40);
         seat.y = clamp(seat.y + dead(pad.axes[1] ?? 0) * 820 * dt, 60, H - 40);
-        seat.aim = dead(pad.axes[2] ?? 0) * MAX_AIM;
+        seat.aim = wrapAngle(dead(pad.axes[2] ?? 0) * MAX_AIM);
       }
     }
   }
@@ -355,6 +442,13 @@ export class InputManager {
     if (!s) return undefined;
     const bomb = s.bomb;
     s.bomb = false;
-    return { present: this.present(s), x: s.x, y: s.y, aim: s.aim, bomb, piece: s.source === 'piece' };
+    const piece = s.source === 'piece';
+    const aim = piece ? s.aim : s.aim * this.aimSens * (this.invertAim ? -1 : 1);
+    return {
+      present: this.present(s), x: s.x, y: s.y, aim, bomb, piece,
+      aimLimit: undefined,
+      bombMax: this.bombGestureMax,
+      assist: this.assist,
+    };
   }
 }

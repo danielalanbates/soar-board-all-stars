@@ -120,6 +120,19 @@ export class Effects {
           this.add({ kind: 'bolt', x: e.x, y: e.y, x2: e.x2, y2: e.y2, life: 0.16, size: 3, color: '#9fe8ff' });
           this.burst(e.x2, e.y2, 5, 'spark', 300, 0.25, 3, '#9fe8ff');
           break;
+        case 'nova':
+          this.add({ kind: 'ring', x: e.x, y: e.y, life: 0.42, size: 280, color: '#54e0ff' });
+          this.burst(e.x, e.y, 12, 'spark', 460, 0.32, 4, '#aef3ff');
+          break;
+        case 'flakBurst':
+          this.explode(e.x, e.y, 1);
+          break;
+        case 'shieldFull':
+          this.add({ kind: 'ring', x: e.x, y: e.y, life: 0.4, size: 110, color: '#6ecdff' });
+          break;
+        case 'intercept':
+          this.burst(e.x, e.y, 6, 'spark', 300, 0.22, 3, '#ffcf5c');
+          break;
         case 'pickup': {
           const color = PICKUP_TINT[e.kind];
           if (e.kind === 'repair') this.burst(e.x, e.y, 8, 'spark', 260, 0.4, 4, '#7dff9a');

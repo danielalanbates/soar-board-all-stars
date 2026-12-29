@@ -58,3 +58,20 @@ The SDK reports contacts with these fields:
 - The SDK may be distributed only as part of the game.
 - The SDK must not be placed under a source-disclosure licence.
 - This repository does not copy the SDK. It depends on it through npm, and the Board build bundles it.
+
+
+## SDK version pin
+
+Tested combinations (update this table on every SDK bump; the pack dry run
+validates the model file, not the SDK):
+
+| SDK (`@board.fun/web-sdk`) | Pack (`@board.fun/web-pack`) | Piece Set Model | Status |
+| --- | --- | --- | --- |
+| `^1.0.0-beta.6.1` | `^1.0.0-beta.3` | Arcade set (`model.tflite`, ~0.9 MB) | current |
+
+Upgrade checklist: bump both pins together in `package.json`, run
+`npm run check`, `npm test`, `npm run build:board`, then
+`node scripts/pack-board.mjs --dry-run`. The beta SDKs can change the
+contact/save APIs without major-version warnings — retest piece reclaim,
+lift-to-bomb and save/load on hardware after any bump (see the checklist
+above) before tagging a release.

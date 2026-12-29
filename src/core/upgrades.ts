@@ -19,7 +19,7 @@ export const UPGRADES: Record<UpgradeKey, { name: string; blurb: string; min: nu
   reach: { name: 'Cargo Reach', blurb: 'Grab crates from further away', min: 0, max: 10 },
   regen: { name: 'Repair Rig', blurb: 'Mends a little hull over time', min: 0, max: 10 },
   nova: { name: 'Nova Reactor', blurb: 'Periodic pulse burns everything close', min: 0, max: 10 },
-  beam: { name: 'Beam Lance', blurb: 'A lance of light burns targets ahead', min: 0, max: 10 },
+  beam: { name: 'Laser Cannon', blurb: 'A laser lance burns targets ahead', min: 0, max: 10 },
   tailgun: { name: 'Tail Gun', blurb: 'A turret guards the space behind you', min: 0, max: 10 },
   sidepods: { name: 'Side Pods', blurb: 'Pod cannons flank your wings', min: 0, max: 10 },
   lucky: { name: 'Lucky Charm', blurb: 'Wrecks cough up repair parts', min: 0, max: 10 },
@@ -28,6 +28,8 @@ export const UPGRADES: Record<UpgradeKey, { name: string; blurb: string; min: nu
   flare: { name: 'Flares', blurb: 'Knocks down incoming fire close by', min: 0, max: 10 },
   bounty: { name: 'Bounty', blurb: 'Supply planes carry extra crates for the squad', min: 0, max: 10 },
   veteran: { name: 'Veteran', blurb: 'Arrive and respawn harder to hurt', min: 0, max: 10 },
+  flak: { name: 'Flak Cannon', blurb: 'Bursting shells that splash the crowd', min: 0, max: 10 },
+  tesla: { name: 'Tesla Arc', blurb: 'Lightning that hops between enemies', min: 0, max: 10 },
 };
 
 export const UPGRADE_KEYS = Object.keys(UPGRADES) as UpgradeKey[];
@@ -61,7 +63,7 @@ export function newLoadout(): Loadout {
   return {
     cannon: 1, rate: 0, power: 0, missiles: 0, shield: 0, armor: 0, magnet: 0, drones: 0, bombs: 2,
     pierce: 0, splash: 0, thrusters: 0, reach: 0, regen: 0, nova: 0, beam: 0, tailgun: 0, sidepods: 0,
-    lucky: 0, greed: 0, scope: 0, flare: 0, bounty: 0, veteran: 0,
+    lucky: 0, greed: 0, scope: 0, flare: 0, bounty: 0, veteran: 0, flak: 0, tesla: 0,
   };
 }
 
@@ -92,10 +94,32 @@ export const maxHull = (l: Loadout): number => BASE_HULL + Math.ceil(l.armor / 2
 export const upgradeCount = (l: Loadout): number =>
   UPGRADE_KEYS.reduce((n, k) => (k === 'bombs' ? n : n + l[k] - UPGRADES[k].min), 0);
 
+/** Sustained damage per second a loadout promises, for the hangar card. */
+export function shipDps(l: Loadout): number {
+  const pattern = CANNON_PATTERNS[l.cannon] ?? [0];
+  const barrels = pattern.reduce((n, o) => n + (o === 0 ? 1 : 2), 0) + (l.sidepods > 0 ? 2 : 0);
+  const volley = barrels * (CANNON_DAMAGE[l.cannon] ?? 2) * (1 + 0.2 * l.power);
+  const cannon = volley / (0.135 / (1 + 0.13 * l.rate));
+  const missiles = l.missiles > 0 ? (l.missiles * (5 + 0.4 * l.missiles)) / 1.5 : 0;
+  const drones = (droneOffsets(l.drones).length * 1.1) / 0.28;
+  return Math.round(cannon + missiles + drones);
+}
+
 /** Up to `n` different upgrades that are not yet maxed. */
+/** Half the time a pick leans toward the pilot's emptiest rack. */
 export function offerUpgrades(l: Loadout, rng: Rng, n = 3): UpgradeKey[] {
   const pool = UPGRADE_KEYS.filter((k) => canUpgrade(l, k));
   const out: UpgradeKey[] = [];
-  while (pool.length && out.length < n) out.push(pool.splice(Math.floor(rng() * pool.length), 1)[0]);
+  while (pool.length && out.length < n) {
+    let candidates = pool;
+    if (rng() < 0.5) {
+      const minRank = Math.min(...pool.map((k) => l[k]));
+      const low = pool.filter((k) => l[k] === minRank);
+      if (low.length) candidates = low;
+    }
+    const pick = candidates[Math.floor(rng() * candidates.length)];
+    pool.splice(pool.indexOf(pick), 1);
+    out.push(pick);
+  }
   return out;
 }

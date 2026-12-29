@@ -76,9 +76,10 @@ export const BOSSES: Record<BossKind, { name: string; y: number; sway: number; p
 };
 
 /** `power` is the average number of upgrades the squad carries, so a strong squad meets a tougher boss. */
-export function makeBoss(kind: BossKind, players: number, level = 0, power = 0): Boss {
+export function makeBoss(kind: BossKind, players: number, level = 0, power = 0, hpScale = 1, variant = 0): Boss {
   const spec = BOSSES[kind];
-  const scale = (1 + 0.62 * (players - 1)) * (1 + 0.1 * level) * (1 + 0.035 * power);
+  // Squadron power stops strengthening the boss past +50%.
+  const scale = (1 + 0.62 * (players - 1)) * (1 + 0.1 * level) * Math.min(1.5, 1 + 0.035 * power) * hpScale;
   const parts: BossPart[] = spec.parts.map(([k, dx, dy, r, hp]) => ({
     kind: k,
     dx,
@@ -92,8 +93,11 @@ export function makeBoss(kind: BossKind, players: number, level = 0, power = 0):
     alive: true,
     flash: 0,
     heading: 0,
+    disabledT: 0,
+    lastHitBy: -1,
+    lastHitAt: -99,
   }));
-  return { kind, name: spec.name, x: W / 2, y: -320, t: 0, entering: true, dying: 0, cd: 4, cd2: 6, cd3: 9, spin: 0, parts };
+  return { kind, name: spec.name, x: W / 2, y: -320, t: 0, entering: true, dying: 0, cd: 4, cd2: 6, cd3: 9, spin: 0, parts, variant };
 }
 
 export const bossHealth = (b: Boss): number =>
@@ -126,7 +130,7 @@ export function updateBoss(world: World, b: Boss, dt: number): void {
   } else if (spec.sway) {
     const engines = b.parts.filter((p) => p.kind === 'engine');
     const power = engines.length ? 0.45 + (0.55 * engines.filter((p) => p.alive).length) / engines.length : 1;
-    b.x = W / 2 + Math.sin(b.t * 0.34 * power) * spec.sway * power;
+    b.x = W / 2 + Math.sin(b.t * 0.34 * power + (b.variant ? Math.PI : 0)) * spec.sway * power;
     b.y = spec.y + Math.sin(b.t * 0.8) * 22;
   }
 
@@ -140,34 +144,43 @@ export function updateBoss(world: World, b: Boss, dt: number): void {
   }
   if (b.entering) return;
 
+  if (b.t > 150 && !b.enraged) {
+    b.enraged = true;
+    world.events.push({ t: 'bossPhase', x: b.x, y: b.y, phase: 3 });
+  }
   const hurt = bossHealth(b) < 0.5;
-  const speed = 340 + 22 * world.levelIndex;
+  const enf = b.enraged ? 0.8 : 1;
+  const speed = (340 + 22 * world.levelIndex) * (b.enraged ? 1.25 : 1);
 
   for (const p of b.parts) {
     if (!p.alive || p.kind === 'jet') continue;
     p.cd -= dt;
+    if ((p.disabledT ?? 0) > 0) p.disabledT = (p.disabledT ?? 0) - dt;
     if (p.kind === 'gun') {
-      const target = world.nearestShip(p.x, p.y);
+      const nearest = world.nearestShip(p.x, p.y);
+      // Half the time the guns commit to the squad's top scorer instead.
+      const target = nearest && p.cd <= 0 && world.rng() < 0.5 ? (world.topScorer() ?? nearest) : nearest;
       if (target) p.heading = Math.atan2(-(target.x - p.x), target.y - p.y);
       if (p.cd <= 0 && target) {
         const burst = b.kind === 'zeppelin' ? 1 : 0;
         for (let i = -burst; i <= burst; i++) world.aimed(p.x, p.y + 20, target, speed, 'tracer', i * 0.13);
         world.events.push({ t: 'enemyShot', x: p.x, y: p.y });
-        p.cd = range(world.rng, 1.5, 2.5) * (hurt ? 0.75 : 1);
+        p.cd = range(world.rng, 1.5, 2.5) * (hurt ? 0.75 : 1) * enf;
       }
-    } else if (p.kind === 'bay' && p.cd <= 0) {
+    } else if (p.kind === 'bay' && p.cd <= 0 && !(p.disabledT && p.disabledT > 0)) {
       if (b.kind === 'carrier') {
-        for (let i = 0; i < 4; i++) world.launchDrone(p.x, p.y + 20, i);
+        // A sky already crowded with craft waits for room.
+        if (world.enemies.length <= 24) for (let i = 0; i < 4; i++) world.launchDrone(p.x, p.y + 20, i);
         world.events.push({ t: 'launch', x: p.x, y: p.y });
-        p.cd = hurt ? 4 : 5.5;
+        p.cd = (hurt ? 4 : 5.5) * enf;
       } else {
         for (let i = -2; i <= 2; i++) world.dropBomb(p.x + i * 90, p.y + 50 + Math.abs(i) * 10);
-        p.cd = hurt ? 2.8 : 3.8;
+        p.cd = (hurt ? 2.8 : 3.8) * enf;
       }
     } else if (p.kind === 'pod' && p.cd <= 0) {
       world.launchMissile(p.x, p.y + 40);
       world.launchMissile(p.x + (p.dx < 0 ? -40 : 40), p.y + 20);
-      p.cd = hurt ? 4.2 : 5.8;
+      p.cd = (hurt ? 4.2 : 5.8) * enf;
     }
   }
 
@@ -179,11 +192,12 @@ export function updateBoss(world: World, b: Boss, dt: number): void {
 
   if (b.kind === 'zeppelin') {
     if (b.cd <= 0) {
-      ring(world, core.x, core.y + 40, hurt ? 20 : 14, speed * 0.62, b.t);
-      b.cd = hurt ? 3.8 : 5;
+      ring(world, core.x, core.y + 40, b.variant ? (hurt ? 22 : 16) : (hurt ? 20 : 14), speed * 0.62, b.t);
+      b.cd = (hurt ? 3.8 : 5) * enf;
     }
     if (b.cd2 <= 0) {
-      for (let i = 0; i < 3; i++) world.launchScout(i % 2 === 0 ? -60 : W + 60, 120 + i * 70);
+      const scouts = Math.min(3, world.playerCount);
+      for (let i = 0; i < scouts; i++) world.launchScout(i % 2 === 0 ? -60 : W + 60, 120 + i * 70);
       b.cd2 = 10;
     }
   } else if (b.kind === 'colossus') {
@@ -210,20 +224,20 @@ export function updateBoss(world: World, b: Boss, dt: number): void {
   } else if (b.kind === 'leviathan') {
     const exposed = !coreArmored(b);
     if (b.cd <= 0) {
-      b.spin += 0.37;
+      b.spin += exposed ? -0.37 : 0.37;
       const arms = exposed ? 5 : 3;
       for (let i = 0; i < arms; i++) world.fire(core.x, core.y + 30, b.spin + (i * Math.PI * 2) / arms, speed * 0.55, 'orb');
       b.cd = exposed ? 0.2 : 0.34;
       // Short breaks between spiral volleys leave room to move.
       if (b.t % 7 > 4.5) b.cd = 2.6;
     }
-    if (b.cd2 <= 0 && exposed) {
+    if (b.cd2 <= 0 && exposed && b.parts.some((p) => p.kind === 'pod' && p.alive)) {
       world.addLaser(core.x - 120, core.y + 60, Math.PI / 2 + 0.5, -0.32, 1.2, 1.8);
       world.addLaser(core.x + 120, core.y + 60, Math.PI / 2 - 0.5, 0.32, 1.2, 1.8);
       b.cd2 = 8;
     }
     if (b.cd3 <= 0) {
-      for (let i = 0; i < 4; i++) world.launchDrone(core.x + (i - 1.5) * 110, core.y - 40, i);
+      if (world.enemies.length <= 24) for (let i = 0; i < 4; i++) world.launchDrone(core.x + (i - 1.5) * 110, core.y - 40, i);
       world.events.push({ t: 'launch', x: core.x, y: core.y });
       b.cd3 = exposed ? 9 : 12;
     }
@@ -242,11 +256,14 @@ function updateAces(world: World, b: Boss, dt: number): void {
       p.y = b.y + p.dy;
     } else {
       const t = b.t * (alive === 1 ? 0.95 : 0.7);
-      const wantX = W / 2 + side * 380 + Math.sin(t + i * 2.4) * 420;
+      // While both fly, every eighteen seconds they cross-dive together.
+      const together = alive === 2 && b.t % 18 > 15.5;
+      const wantX = W / 2 + side * (together ? -380 : 380) + Math.sin(t + i * 2.4) * (together ? 200 : 420);
       // Every few seconds one of the pair swoops low.
       const cycle = (b.t + i * 4.5) % 9;
       const dive = cycle > 6.4 ? Math.sin(((cycle - 6.4) / 2.6) * Math.PI) * 430 : 0;
-      const wantY = BOSSES.aces.y + Math.sin(t * 2 + i) * 90 + dive;
+      const crossDive = together ? Math.sin(((b.t % 18) - 15.5) / 2.5 * Math.PI) * 430 : 0;
+      const wantY = BOSSES.aces.y + Math.sin(t * 2 + i) * 90 + Math.max(dive, crossDive);
       p.x += (wantX - p.x) * Math.min(1, dt * 1.8);
       p.y += (wantY - p.y) * Math.min(1, dt * 2.4);
       if (cycle > 6.4 && cycle - dt <= 6.4) world.events.push({ t: 'jetPass', x: p.x, y: p.y });
@@ -260,7 +277,8 @@ function updateAces(world: World, b: Boss, dt: number): void {
       const target = world.nearestShip(p.x, p.y);
       if (target) {
         if (Math.floor(b.t / 3 + i) % 2 === 0) {
-          for (let k = -2; k <= 2; k++) world.aimed(p.x, p.y + 40, target, 420, 'tracer', k * 0.16);
+          const spread = alive === 1 ? 3 : 2; // the survivor's rage widens the volley
+          for (let k = -spread; k <= spread; k++) world.aimed(p.x, p.y + 40, target, 420, 'tracer', k * 0.16);
         } else {
           world.fire(p.x - 40, p.y + 20, Math.PI / 2, 180, 'rocket');
           world.fire(p.x + 40, p.y + 20, Math.PI / 2, 180, 'rocket');
@@ -272,4 +290,20 @@ function updateAces(world: World, b: Boss, dt: number): void {
       p.cd = 1.5 * rage;
     }
   });
+  // The pair never blots each other out: positional separation each frame.
+  const [a, b2] = b.parts;
+  if (a.alive && b2.alive) {
+    const dx = b2.x - a.x;
+    const dy = b2.y - a.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist < 200) {
+      const push = ((200 - Math.max(dist, 1)) / 2) * (dist < 1 ? 1 : 1);
+      const ux = dist < 1 ? 1 : dx / dist;
+      const uy = dist < 1 ? 0 : dy / dist;
+      a.x -= ux * push;
+      a.y -= uy * push;
+      b2.x += ux * push;
+      b2.y += uy * push;
+    }
+  }
 }

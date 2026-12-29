@@ -6,14 +6,14 @@ import type { Boss, BossPart, Enemy, Hostile, Ship, SimEvent, Theme } from '../c
 import type { World } from '../core/world.ts';
 import type { View } from '../app/view.ts';
 import { Background } from './background.ts';
-import { chamfer, disc, fillStroke, linear, radial, setFont, FONT, FONT_DYSLEXIA, text } from './draw.ts';
+import { chamfer, disc, fillStroke, linear, radial, seam, setFont, FONT, FONT_DYSLEXIA, text } from './draw.ts';
 import type { Ctx } from './draw.ts';
 import { foeRound, playerRound, roundSize } from './projectiles.ts';
 import { Effects, glowSprite } from './fx.ts';
 import { drawHud, setHudScale, shipRing } from './hud.ts';
 import { drawScreen } from './screens.ts';
 import { droneOffsets, UPGRADES } from '../core/upgrades.ts';
-import { Art, engines } from './sprites.ts';
+import { Art, CREST_COLORS, engines } from './sprites.ts';
 import type { Sprite } from './sprites.ts';
 
 const ALTITUDE_X = 44;
@@ -29,6 +29,7 @@ export class Renderer {
   private orb = glowSprite('rgba(255,255,255,1)', 'rgba(255,50,110,0.95)', 64);
   private ember = glowSprite('rgba(255,255,240,1)', 'rgba(255,150,20,0.95)', 64);
   private flame = glowSprite('rgba(255,255,255,1)', 'rgba(80,170,255,0.85)', 64);
+  private flames = CREST_COLORS.map((c) => glowSprite('rgba(255,255,255,1)', c, 64));
   private violet = glowSprite('rgba(240,220,255,1)', 'rgba(160,90,255,0.9)', 64);
   private fpsEma = 60;
   private showDamage = false;
@@ -212,7 +213,7 @@ export class Renderer {
       if (boss.kind === 'aces') for (const p of boss.parts) p.alive && this.shadow(g, this.art.ace, p.x, p.y, p.heading);
       else this.shadow(g, this.art.bosses[boss.kind], boss.x, boss.y);
     }
-    for (const s of world.ships) if (s.alive && s.absent < PARK_AFTER) this.shadow(g, this.art.ship(s.slot, s.loadout), s.x, s.y, s.aim);
+    for (const s of world.ships) if (s.alive && s.absent < PARK_AFTER) this.shadow(g, this.art.ship(s.slot, s.loadout, v.campaign.arrows[s.slot]), s.x, s.y, s.aim);
     bg.drawClouds(g, t);
 
     for (const p of world.pickups) {
@@ -232,14 +233,14 @@ export class Renderer {
       g.fill();
       g.restore();
       for (const s of world.ships) {
-        if (!s.alive || s.loadout.magnet <= 0) continue;
+        if (!s.alive) continue;
         const radius = s.loadout.magnet >= 10 ? 2000 : 260 + 38 * s.loadout.magnet;
         const d = Math.hypot(s.x - p.x, s.y - p.y);
         if (d < radius && d > 80) {
           g.save();
-          g.globalAlpha = 0.16;
-          g.strokeStyle = '#ffffff';
-          g.lineWidth = 2;
+          g.globalAlpha = s.loadout.magnet > 0 ? 0.22 : 0.1;
+          g.strokeStyle = s.loadout.magnet > 0 ? '#ffffff' : PLAYER_COLORS[s.slot];
+          g.lineWidth = s.loadout.magnet > 0 ? 2.2 : 1.5;
           g.setLineDash([8, 10]);
           g.beginPath();
           g.moveTo(p.x, p.y);
@@ -714,7 +715,16 @@ export class Renderer {
       if (Math.random() < 0.22) this.fx.trail(p.x, p.y, 'smoke', -90, r * 1.2);
       return;
     }
-    const metal = linear(g, -r, -r, r, r, [[0, '#cdd5df'], [0.5, '#6e7887'], [1, '#262c37']]);
+    // Parts wear the boss's own paint, so no flat steel panel sits on a
+    // painted hull (the Colossus bay read as a plain gray rectangle).
+    const PAINT: Record<string, [string, string, string]> = {
+      colossus: ['#b3ba94', '#6c7356', '#272b1f'],
+      zeppelin: ['#c8ab90', '#7d5a44', '#221812'],
+      carrier: ['#cdd5df', '#66748a', '#161c28'],
+      leviathan: ['#aeb8cc', '#4a5468', '#12151f'],
+    };
+    const [pl, pm, pd] = PAINT[b.kind] ?? PAINT.carrier;
+    const metal = linear(g, -r, -r, r, r, [[0, pl], [0.5, pm], [1, pd]]);
     if (p.kind === 'gun') {
       disc(g, 0, 0, r * 0.82, metal);
       g.strokeStyle = '#0a0c10';
@@ -734,12 +744,21 @@ export class Renderer {
     } else if (p.kind === 'bay') {
       chamfer(g, -r, -r * 0.7, r * 2, r * 1.4, 14);
       fillStroke(g, metal, '#0a0c10', 3);
+      // Riveted frame and panel seams keep the housing reading as part of the hull.
+      seam(g, [-r * 0.92, -r * 0.58, r * 0.92, -r * 0.58], 'rgba(0,0,0,0.35)', 2);
+      seam(g, [-r * 0.92, r * 0.58, r * 0.92, r * 0.58], 'rgba(0,0,0,0.35)', 2);
+      for (const rx of [-r * 0.88, -r * 0.44, 0, r * 0.44, r * 0.88]) disc(g, rx, -r * 0.58, 2.4, 'rgba(0,0,0,0.45)');
       const open = p.cd < 0.8 ? 1 - p.cd / 0.8 : 0;
-      g.fillStyle = '#080a0e';
+      g.fillStyle = '#07090c';
       g.fillRect(-r * 0.72, -r * 0.45, r * 1.44, r * 0.9);
-      g.fillStyle = '#5b6575';
+      // Doors match the hull paint and carry a centre seam and hazard lip.
+      g.fillStyle = pm;
       g.fillRect(-r * 0.72, -r * 0.45, r * 0.72 * (1 - open), r * 0.9);
       g.fillRect(r * 0.72 * open, -r * 0.45, r * 0.72 * (1 - open), r * 0.9);
+      g.fillStyle = 'rgba(0,0,0,0.4)';
+      g.fillRect(-1.5, -r * 0.45, 3, r * 0.9);
+      g.fillStyle = '#c8362c';
+      g.fillRect(-r * 0.72, r * 0.38, r * 1.44, 3);
       for (let x = -r * 0.7; x < r * 0.7; x += 22) {
         g.fillStyle = '#ffc233';
         g.fillRect(x, r * 0.5, 11, 5);
@@ -838,11 +857,29 @@ export class Renderer {
     const sin = Math.sin(s.aim);
     const thrust = 1 + 0.07 * s.loadout.thrusters;
     const speedStretch = 1 + Math.min(0.6, Math.abs(s.vx) / 900);
+    const crestIdx = v.campaign.arrows[s.slot]?.crest ?? 0;
+    const flameImg = this.flames[crestIdx] ?? this.flame;
     engines(s.loadout).forEach(([x, y], i) => {
       const fx = s.x + (x * cos - y * sin) * scale;
       const fy = s.y + (x * sin + y * cos) * scale;
-      this.glow(g, this.flame, fx, fy, (i ? 18 : 26) * scale * thrust, ((i ? 34 : 52) + Math.random() * 30) * scale * thrust * speedStretch);
+      this.glow(g, flameImg, fx, fy, (i ? 18 : 26) * scale * thrust, ((i ? 34 : 52) + Math.random() * 30) * scale * thrust * speedStretch);
     });
+    if (Math.abs(s.vx) > 260 && Math.random() < 0.45) {
+      const tipColor = CREST_COLORS[crestIdx] ?? PLAYER_COLORS[s.slot];
+      g.save();
+      g.globalAlpha = 0.35;
+      g.strokeStyle = tipColor;
+      g.lineWidth = 2.5 * scale;
+      for (const side of [-1, 1]) {
+        const wx = s.x + (side * 62 * cos - 38 * sin) * scale;
+        const wy = s.y + (side * 62 * sin + 38 * cos) * scale;
+        g.beginPath();
+        g.moveTo(wx, wy);
+        g.lineTo(wx - s.vx * 0.04, wy + 24 * scale);
+        g.stroke();
+      }
+      g.restore();
+    }
     if (s.muzzleT > 0) {
       const mx = s.x + Math.sin(s.aim) * 56 * scale;
       const my = s.y - Math.cos(s.aim) * 56 * scale;
@@ -859,7 +896,7 @@ export class Renderer {
     g.save();
     g.globalAlpha = blink || s.warp > 0 ? 0.45 : 1;
     const warpY = s.warp > 0 ? 1 + s.warp * 0.25 : 1;
-    this.blit(g, this.art.ship(s.slot, s.loadout), s.x, s.y + s.kick * 3, s.aim, bank * scale, scale * warpY);
+    this.blit(g, this.art.ship(s.slot, s.loadout, v.campaign.arrows[s.slot]), s.x, s.y + s.kick * 3, s.aim, bank * scale, scale * warpY);
     droneOffsets(s.loadout.drones).forEach(([dx, dy], i) => {
       const x = s.x + dx * scale;
       const y = s.y + dy * scale + Math.sin(t * 4 + i * 3) * 5;
@@ -1102,7 +1139,7 @@ export class Renderer {
   /** Player beam lances: pilot fringe, violet core, white hairline, endpoint bursts. */
   private beams(g: Ctx, world: World): void {
     for (const b of world.beams) {
-      const a = Math.max(0, Math.min(1, b.life / 0.12));
+      const a = Math.max(0, Math.min(1, b.life / 0.16));
       g.save();
       g.globalCompositeOperation = 'lighter';
       g.lineCap = 'round';

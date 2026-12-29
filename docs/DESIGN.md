@@ -7,6 +7,7 @@ A four-pilot vertical shooter in the spirit of Galaga and Phoenix. Every pilot f
 ## Pilots
 
 - One to four pilots. Each pilot has a colour and a number: Red 1, Blue 2, Gold 3, Green 4.
+- Before launch, each seated pilot can cycle their ship's callsign, airframe silhouette (`Interceptor`, `Valkyrie`, `Twin-Boom`, `Starfighter`), wing livery (`Classic`, `Stripes`, `Lightning`, `Tiger`, `Chevrons`, `Ace Star`), and flame/motto crest (`Afterburner`, `Cobalt`, `Solar`, `Phantom`, `Emerald`, `Nova Core`). Choices persist per arrow across saves and show in the HUD, kill feed, Hangar, and Victory awards with earned bond titles.
 - A pilot has a hull of 3 pips, plus shields if upgraded. A hit costs a pip. A pilot with no hull is down and respawns after 3 seconds.
 - The squad shares a pool of reserve lives: 3 plus 3 per pilot. A pilot respawns from the pool. The mission fails when the pool is empty and every pilot is down.
 - A Piece that blinks out of tracking holds its ship in place for 0.8 seconds; a pilot parks after a further 1.5 seconds without input. A returning pilot warps back in over 1 second.
@@ -78,6 +79,20 @@ Waves are timed. The boss arrives when the wave list runs out. While the boss fi
 - Large enemies gain 45% HP per extra pilot. Small enemies gain 12%.
 - Enemy counts per wave grow by 22% per extra pilot.
 - All enemy HP grows by 17% per mission.
+
+## Difficulty, revives and squad bonuses
+
+Difficulty is a setting (Cadet, Pilot, Ace; Pilot is the designed flight and changes nothing). Cadet slows enemy fire by 30%, weakens bosses to 80% hull and adds 3 reserves. Ace speeds enemy fire to 0.85× cooldown, strengthens bosses to 120% hull, flies hostiles 15% faster and pays 1.5× score. The numbers live in `src/core/difficulty.ts`.
+
+- A downed pilot can be revived without spending a reserve: an ally holding station within 90 px of the wreck channels for one second. Two revives per mission; leaving breaks the channel. A completed revive refunds the reserve the downing spent.
+- A hostile that brushes past a ship without hitting pays a 10-point graze, once per hostile per ship.
+- A pilot who wounded an enemy within three seconds of its death takes a 25% assist share of its score.
+- Killing a boss with no hull or shield lost during the fight pays every pilot 2,000. The pilot who lands the finishing blow takes 500.
+- Mines chain-detonate to neighbours within 90 px. Crates age out after 14 seconds, blinking in their last three. A repair crate drifts to a damaged pilot before a healthy one, and a crate for a maxed upgrade pays 500 plus 100 per mission number.
+- Smart bombs keep when the sky is empty, can be buffered for 1.2 seconds (for example during warp-in), and have a half-second cooldown between spends.
+- Boss supply planes return every 22 seconds for one pilot, 26 for two, 28 for three and 30 for four.
+- Boss fights announce phases at two thirds ("ARMOUR BREACH") and one third ("CORE EXPOSED") of the hull.
+- Each ship counts shots fired, hits landed, grazes and deaths; accuracy shows in the hangar and on the victory screen. A frame counter can be switched on in Settings.
 
 ## Balance checks
 

@@ -77,7 +77,11 @@ export function chamfer(g: Ctx, x: number, y: number, w: number, h: number, c: n
   poly(g, [x + c, y, x + w, y, x + w, y + h - c, x + w - c, y + h, x, y + h, x, y + c]);
 }
 
-export const FONT = "'Avenir Next Condensed', 'Roboto Condensed', 'Barlow Condensed', 'Arial Narrow', sans-serif";
+export let FONT = "'Avenir Next Condensed', 'Roboto Condensed', 'Barlow Condensed', 'Arial Narrow', sans-serif";
+export const FONT_DYSLEXIA = "Verdana, Geneva, Tahoma, sans-serif";
+export function setFont(f: string): void {
+  FONT = f;
+}
 
 export function text(
   g: Ctx, s: string, x: number, y: number, size: number, color: string,

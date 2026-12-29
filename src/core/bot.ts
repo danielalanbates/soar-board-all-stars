@@ -4,10 +4,20 @@
 import { H, W } from './const.ts';
 import { clamp } from './rng.ts';
 import type { PilotInput } from './types.ts';
+import { coreArmored } from './bosses.ts';
 import { maxHull } from './upgrades.ts';
 import type { World } from './world.ts';
 
-export function botInput(world: World, slot: number): PilotInput {
+export interface BotOpts {
+  /** 0 rookie wobble to 1 ace precision. */
+  skill?: number;
+  /** Above 1 flies at danger; below 1 keeps a respectful distance. */
+  aggression?: number;
+}
+
+export function botInput(world: World, slot: number, opts: BotOpts = {}): PilotInput {
+  const skill = opts.skill ?? 1;
+  const aggression = opts.aggression ?? 1;
   const s = world.ship(slot);
   if (!s) return { present: false, x: 0, y: 0, aim: 0, bomb: false };
   const lane = (W / (world.playerCount + 1)) * (world.ships.indexOf(s) + 1);
@@ -24,7 +34,11 @@ export function botInput(world: World, slot: number): PilotInput {
       tx = x;
     }
   };
-  if (world.boss && !world.boss.dying) for (const p of world.boss.parts) if (p.alive) look(p.x, Math.min(p.y, H - 300));
+  if (world.boss && !world.boss.dying) {
+    const core = world.boss.parts.find((p) => p.kind === 'core');
+    if (core?.alive && !coreArmored(world.boss)) look(core.x, Math.min(core.y, H - 300));
+    else for (const p of world.boss.parts) if (p.alive && p.kind !== 'core') look(p.x, Math.min(p.y, H - 300));
+  }
   if (best === Infinity) for (const e of world.enemies) if (e.kind !== 'supply') look(e.x, e.y);
 
   // Go shopping when a crate is worth it.
@@ -62,13 +76,13 @@ export function botInput(world: World, slot: number): PilotInput {
       }
     }
     for (const l of world.lasers) {
-      const a = l.angle + l.sweep * 0.3;
+      const a = l.angle + l.sweep * 0.55;
       const dx = x - l.x;
       const dy = y - l.y;
       const off = Math.abs(dx * Math.sin(a) - dy * Math.cos(a));
       if (off < 130) sum += (130 - off) * 3;
     }
-    return sum;
+    return sum / Math.max(0.3, aggression);
   };
 
   const reach = 17; // pixels per step, roughly a quick hand
@@ -91,5 +105,14 @@ export function botInput(world: World, slot: number): PilotInput {
     }
   }
   const panic = s.invuln <= 0 && s.shield === 0 && danger(s.x, s.y) > 100;
-  return { present: true, x: bx, y: by, aim: 0, bomb: panic };
+  // A hurt boss is worth a bomb: spend one when the fight is nearly won.
+  const bossBomb =
+    !!world.boss &&
+    !!world.boss &&
+    !world.boss.dying &&
+    world.bossFraction < 0.5 &&
+    s.loadout.bombs > 0 &&
+    world.rng() < 0.01;
+  const aimError = Math.sin(world.time * 2.7 + slot * 1.9) * (1 - skill) * 0.35;
+  return { present: true, x: bx, y: by, aim: aimError, bomb: panic || bossBomb };
 }

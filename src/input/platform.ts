@@ -30,4 +30,6 @@ export interface Platform {
   loadFailed(): boolean;
   save(text: string): Promise<void>;
   quit(): void;
+  /** Toggle fullscreen where the host allows it (web only). */
+  fullscreen?(): void;
 }
