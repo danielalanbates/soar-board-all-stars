@@ -29,6 +29,7 @@ export class Audio {
   private songs = new Map<TrackName, AudioBuffer>();
   private track: { name: TrackName; src: AudioBufferSourceNode; gain: GainNode } | null = null;
   private musicOn = true;
+  private beatFrames = 0;
 
   /** Browsers only start audio after a touch, click or key press. */
   unlock(): void {
@@ -78,6 +79,24 @@ export class Audio {
     src.connect(gain).connect(pan).connect(this.master!);
     src.start();
     this.loops.set(name, { gain, pan });
+  }
+
+  private mono = false;
+  private balance = 0;
+
+  /** Flatten panning for mono listeners. */
+  setMono(on: boolean): void {
+    this.mono = on;
+  }
+
+  /** Constant pan offset, -0.6 (left) to 0.6 (right). */
+  setBalance(v: number): void {
+    this.balance = Math.max(-0.6, Math.min(0.6, v));
+  }
+
+  private panFor(x: number): number {
+    const base = this.mono ? 0 : Math.max(-0.85, Math.min(0.85, (x / W) * 2 - 1));
+    return Math.max(-0.9, Math.min(0.9, base + (this.mono ? 0 : this.balance)));
   }
 
   setVolume(v: number): void {
@@ -149,7 +168,7 @@ export class Audio {
     const g = ctx.createGain();
     g.gain.value = gain;
     const pan = ctx.createStereoPanner();
-    pan.pan.value = Math.max(-0.85, Math.min(0.85, (x / W) * 2 - 1));
+    pan.pan.value = this.panFor(x);
     src.connect(g).connect(pan).connect(this.master);
     src.onended = () => this.live.set(name, Math.max(0, (this.live.get(name) ?? 1) - 1));
     src.start();
@@ -159,7 +178,7 @@ export class Audio {
     const v = this.loops.get(name);
     if (!v || !this.ctx) return;
     v.gain.gain.setTargetAtTime(level, this.ctx.currentTime, 0.12);
-    v.pan.pan.setTargetAtTime(Math.max(-0.8, Math.min(0.8, (x / W) * 2 - 1)), this.ctx.currentTime, 0.12);
+    v.pan.pan.setTargetAtTime(this.panFor(x), this.ctx.currentTime, 0.12);
   }
 
   /** Engine noise follows whatever is actually on screen. */
@@ -178,20 +197,34 @@ export class Audio {
     const helis = group(['heli', 'drone']);
     const blimps = group(['blimp']);
     const boss = world.boss && !world.boss.dying ? world.boss.kind : null;
-    this.setLoop('prop', Math.min(0.2, props.n * 0.04) + (boss === 'colossus' ? 0.22 : 0), props.x);
+    this.setLoop('prop', Math.min(0.09, props.n * 0.018) + (boss === 'colossus' ? 0.03 : 0), props.x);
     this.setLoop('jet', Math.min(0.2, jets.n * 0.05) + (boss === 'aces' || boss === 'leviathan' || boss === 'carrier' ? 0.18 : 0), jets.x);
     this.setLoop('heli', Math.min(0.26, helis.n * 0.05), helis.x);
     this.setLoop('blimp', Math.min(0.25, blimps.n * 0.15) + (boss === 'zeppelin' ? 0.26 : 0), blimps.x);
     this.setLoop('wind', world.level.theme === 'arctic' ? 0.24 : 0.09);
+    // Last ship flying: a soft heartbeat under the fight.
+    const alive = world.ships.filter((s) => s.alive);
+    if (world.status === 'playing' && alive.length === 1) {
+      this.beatFrames++;
+      if (this.beatFrames >= 60) {
+        this.beatFrames = 0;
+        this.play('hit', alive[0].x, 0.15, 0.5, 0.5, 1);
+      }
+    } else {
+      this.beatFrames = 0;
+    }
   }
 
   handle(events: SimEvent[]): void {
     for (const e of events) {
       const vary = 0.95 + Math.random() * 0.1;
       switch (e.t) {
-        case 'shot':
-          this.play((['cannon1', 'cannon2', 'cannon3'] as const)[Math.floor(Math.random() * 3)], e.x, 0.2, [1, 1.07, 0.94, 1.13][e.slot] * vary, 0.045, 5);
+        case 'shot': {
+          // Heavier cannon ranks sound heavier; faster guns pitch up a little.
+          const sound = e.cannon >= 6 ? 'cannon3' : e.cannon >= 3 ? 'cannon2' : 'cannon1';
+          this.play(sound, e.x, 0.2, [1, 1.07, 0.94, 1.13][e.slot] * vary * (1 + 0.03 * e.rate), 0.045, 5);
           break;
+        }
         case 'missile':
           this.play('missile', e.x, 0.25, vary, 0.2, 3);
           break;
@@ -204,12 +237,14 @@ export class Audio {
         case 'bombDrop':
           this.play('bombDrop', e.x, 0.5, vary, 0.25, 3);
           break;
-        case 'explosion':
-          if (e.size >= 4) this.play('explodeHuge', e.x, 1, 1, 0.3, 2);
-          else if (e.size === 3) this.play('explodeLarge', e.x, 0.75, vary, 0.12, 3);
-          else if (e.size === 2) this.play('explodeMedium', e.x, 0.6, vary, 0.08, 3);
-          else this.play(Math.random() < 0.5 ? 'explodeSmall' : 'explodeSmall2', e.x, 0.45, vary, 0.05, 4);
+        case 'explosion': {
+          const comboPitch = 1 + 0.04 * Math.min(e.combo ?? 0, 10);
+          if (e.size >= 4) this.play('explodeHuge', e.x, 1, comboPitch, 0.3, 2);
+          else if (e.size === 3) this.play('explodeLarge', e.x, 0.75, vary * comboPitch, 0.12, 3);
+          else if (e.size === 2) this.play('explodeMedium', e.x, 0.6, vary * comboPitch, 0.08, 3);
+          else this.play(Math.random() < 0.5 ? 'explodeSmall' : 'explodeSmall2', e.x, 0.45, vary * comboPitch, 0.05, 4);
           break;
+        }
         case 'hit':
           this.play(e.armored ? 'armor' : 'hit', e.x, e.armored ? 0.16 : 0.22, vary * 1.05, 0.06, 3);
           break;
@@ -217,20 +252,53 @@ export class Audio {
           this.play('playerHit', e.x, 0.95);
           break;
         case 'playerDown':
-          this.play('explodeLarge', e.x, 0.9, 1.15);
-          this.play('playerHit', e.x, 0.7, 0.7);
+          this.play('playerDown', e.x, 0.92);
           break;
         case 'shieldHit':
           this.play('shield', e.x, 0.7, vary);
           break;
+        case 'shieldFull':
+          this.play('shieldFull', e.x, 0.5, vary);
+          break;
+        case 'tesla':
+          this.play('zap', (e.x + e.x2) / 2, 0.45, vary, 0.05, 3);
+          break;
+        case 'flak':
+          this.play('flakFire', e.x, 0.45, vary, 0.08, 4);
+          break;
+        case 'flakBurst':
+          this.play('flakBurst', e.x, 0.5, vary, 0.06, 4);
+          break;
+        case 'nova':
+          this.play('novaPulse', e.x, 0.6, vary, 0.2, 2);
+          break;
+        case 'intercept':
+          this.play('intercept', e.x, 0.35, vary, 0.08, 3);
+          break;
+        case 'perfect':
+          this.play('perfectWave', e.x, 0.7);
+          break;
         case 'pickup':
           this.play(e.kind === 'repair' ? 'repair' : 'upgrade', e.x, 0.8, vary);
+          if (e.epic) this.play('upgrade', e.x, 0.5, vary * 1.5, 0.1);
           break;
         case 'bomb':
           this.play('smartBomb', e.x, 1);
           break;
+        case 'bombWarn':
+          this.play('bombWarn', e.x, 0.55, vary, 0.05, 3);
+          break;
         case 'respawn':
           this.play('respawn', e.x, 0.7);
+          break;
+        case 'revive':
+          this.play('revive', e.x, 0.85, vary);
+          break;
+        case 'graze':
+          this.play('graze', e.x, 0.32, vary, 0.05, 3);
+          break;
+        case 'bossPhase':
+          this.play('bossPhase', W / 2, 0.65);
           break;
         case 'jetPass':
           this.play('jetPass', e.x, 0.55, vary, 0.3, 3);
@@ -238,9 +306,11 @@ export class Audio {
         case 'supply':
           this.play('supply', e.x < 0 ? 200 : W - 200, 0.6);
           break;
-        case 'crateDrop':
-          this.play('crate', e.x, 0.45, vary, 0.1);
+        case 'crateDrop': {
+          const centerDist = Math.abs(e.x - W / 2) / (W / 2);
+          this.play('crate', e.x, 0.48 - 0.16 * centerDist, vary, 0.1);
           break;
+        }
         case 'launch':
           this.play('launch', e.x, 0.5, vary, 0.2);
           break;
@@ -254,7 +324,7 @@ export class Audio {
           this.play('siren', W / 2, 0.6);
           break;
         case 'bossDown':
-          this.play('explodeHuge', W / 2, 0.8, 1.1);
+          this.play('bossDown', W / 2, 0.88);
           break;
         case 'cleared':
           this.play('fanfare', W / 2, 0.7);

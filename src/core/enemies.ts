@@ -1,5 +1,6 @@
 // Copyright (c) 2026 Daniel Bates / Bates LLC. All rights reserved.
 import { H, W } from './const.ts';
+import { DIFFICULTIES } from './difficulty.ts';
 import { clamp, range } from './rng.ts';
 import type { Enemy, EnemyKind } from './types.ts';
 import type { World } from './world.ts';
@@ -29,10 +30,11 @@ export const SPECS: Record<EnemyKind, Spec> = {
 };
 
 export function makeEnemy(world: World, kind: EnemyKind, x: number, y: number): Enemy {
+  world.noteKind(kind);
   const spec = SPECS[kind];
   const toughness = spec.size >= 2 ? 1 + 0.45 * (world.playerCount - 1) : 1 + 0.12 * (world.playerCount - 1);
   const hp = spec.hp * toughness * (1 + 0.17 * world.levelIndex);
-  return {
+  const enemy: Enemy = {
     id: world.nextId++,
     kind,
     x,
@@ -55,7 +57,14 @@ export function makeEnemy(world: World, kind: EnemyKind, x: number, y: number): 
     flash: 0,
     seed: world.rng() * Math.PI * 2,
     dead: false,
+    lastHitBy: -1,
+    lastHitAt: -99,
+    shield: 0,
   };
+  // Rare variants ride along with ordinary spawns.
+  if (kind === 'scout' && world.rng() < 0.01) enemy.golden = true;
+  if (kind === 'fighter' && world.rng() < 0.1) enemy.phoenix = true;
+  return enemy;
 }
 
 const bez = (a: number, b: number, c: number, d: number, t: number): number => {
@@ -79,9 +88,14 @@ function face(e: Enemy, px: number, py: number): void {
 function tryFire(world: World, e: Enemy, dt: number): void {
   e.fireCd -= dt;
   if (e.fireCd > 0 || e.y < 20 || e.y > H * 0.62 || e.x < 20 || e.x > W - 20) return;
-  const target = world.nearestShip(e.x, e.y);
-  if (!target) return;
-  const pace = Math.max(0.6, 1 - 0.07 * world.levelIndex);
+  // A sky already full of hostile fire waits instead of adding more.
+  if (world.hostiles.length > 60 + 25 * world.playerCount) return;
+  const nearest = world.nearestShip(e.x, e.y);
+  if (!nearest) return;
+  // Squads that play together sometimes draw fire together: a third of enemy
+  // guns aim at the most hurt pilot instead of merely the closest.
+  const target = world.rng() < 0.3 ? (world.lowestHullShip() ?? nearest) : nearest;
+  const pace = Math.max(0.6, 1 - 0.07 * world.levelIndex) * DIFFICULTIES[world.difficulty].firePace * (1 + 0.05 * (world.playerCount - 1));
   const speed = 330 + 28 * world.levelIndex;
   switch (e.kind) {
     case 'fighter':
@@ -115,15 +129,17 @@ function tryFire(world: World, e: Enemy, dt: number): void {
       world.aimed(e.x, e.y + 20, target, speed * 0.7, 'orb');
       e.fireCd = range(world.rng, 3.4, 5.6) * pace;
       break;
-    case 'drone':
-      // Six drones in ten carry a gun, so a swarm does not fill the sky.
-      if (e.seed > Math.PI * 0.8) {
+    case 'drone': {
+      // Fewer drones carry guns as the squad grows, so a swarm stays readable.
+      const armedProb = Math.max(0.3, 0.6 - 0.05 * (world.playerCount - 1));
+      if (e.seed > (1 - armedProb) * Math.PI * 2) {
         world.aimed(e.x, e.y + 16, target, speed * 0.65, 'orb');
         e.fireCd = range(world.rng, 3, 5) * pace;
         break;
       }
       e.fireCd = 30;
       return;
+    }
     default:
       e.fireCd = 30;
       return;
@@ -138,8 +154,24 @@ export function updateEnemy(world: World, e: Enemy, dt: number): void {
   const px = e.x;
   const py = e.y;
 
+  // A bomber or blimp badly mauled breaks off and climbs away.
+  if ((e.kind === 'bomber' || e.kind === 'blimp') && !e.retreated && e.mode !== 'leave' && e.hp > 0 && e.hp < e.maxHp * 0.25) {
+    e.retreated = true;
+    e.vy = -240;
+    e.vx *= 0.3;
+  }
+
   switch (e.mode) {
     case 'sine': {
+      if (e.golden) e.vy = 420; // the golden scout makes a run for it
+      // Scouts juke sideways when a player missile comes hunting.
+      for (const b of world.bullets) {
+        if (b.kind !== 'missile' || b.y < e.y) continue;
+        if ((b.x - e.x) ** 2 + (b.y - e.y) ** 2 < 220 * 220) {
+          e.ax = clamp(e.ax + (e.x < b.x ? -1 : 1) * 600 * dt, 100, W - 100);
+          break;
+        }
+      }
       e.y += e.vy * dt;
       e.x = e.ax + Math.sin(e.t * 2.2 + e.seed) * 110;
       face(e, px, py);
@@ -225,10 +257,15 @@ export function updateEnemy(world: World, e: Enemy, dt: number): void {
       e.x += e.vx * dt;
       e.y += e.vy * dt;
       e.heading = e.kind === 'supply' ? (e.vx > 0 ? -Math.PI / 2 : Math.PI / 2) : 0;
-      if ((e.vx > 0 && e.x > W + 180) || (e.vx < 0 && e.x < -180) || e.y > H + 140) e.dead = true;
+      if ((e.vx > 0 && e.x > W + 180) || (e.vx < 0 && e.x < -180) || e.y > H + 140 || e.y < -220) {
+        if (e.kind === 'supply') world.supplyCrossed(Math.max(60, Math.min(W - 60, e.x)), e.y);
+        e.dead = true;
+      }
       break;
     }
     case 'drift': {
+      // Arctic gusts shoulder drifting craft and mines sideways.
+      e.ax += world.windGust() * dt * 0.5;
       e.y += e.vy * dt;
       e.x = e.ax + Math.sin(e.t * 0.8 + e.seed) * 40;
       break;
@@ -262,7 +299,14 @@ export function updateEnemy(world: World, e: Enemy, dt: number): void {
   if (e.kind === 'supply') {
     e.timer -= dt;
     if (e.timer <= 0 && e.x > 160 && e.x < W - 160 && e.ax > 0) {
-      world.dropCrate(e.x, e.y + 30);
+      e.shots++;
+      if (e.shots === 2 || e.ax === 1) {
+        // The second drop offers a choice: a repair beside a mystery upgrade.
+        world.spawnPickup('repair', Math.max(60, e.x - 70), e.y + 30);
+        world.dropCrate(e.x + 70, e.y + 30);
+      } else {
+        world.dropCrate(e.x, e.y + 30);
+      }
       e.ax -= 1;
       e.timer = (W - 320) / Math.abs(e.vx) / (world.playerCount + 1);
     }

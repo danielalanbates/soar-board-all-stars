@@ -1,6 +1,6 @@
 # Roadmap and pathways
 
-Current state: version 1.2.0 pre-release. The browser build is complete and tested in headless browsers. The Board build installs and launches on a Board to the title screen; arrow-piece play there is still being verified.
+Current state: version 1.4.0 pre-release. The browser build is complete and tested in headless browsers. The Board build installs and launches on a Board to the title screen; arrow-piece play there is still being verified.
 
 ## Pathway 1: Board hardware (highest priority)
 
@@ -50,6 +50,27 @@ Goal: missions that feel fair to people, not only to computer pilots.
 
 ## Ideas, not scheduled
 
-- Co-op revive: a downed pilot can be revived by an ally flying through them.
-- Leaderboards per mission.
-- Pilot names and custom colours.
+- Online cross-device leaderboards per mission (local per-mission/per-mode boards are already built).
+- Additional endless mutators and mission routes beyond Mission 5.
+
+
+## Appendix: IMPROVEMENTS-1000 cross-reference
+
+Item ranges from [IMPROVEMENTS-1000.md](IMPROVEMENTS-1000.md) by pathway
+(ledger: [PROGRESS-1000.md](PROGRESS-1000.md); blocked items:
+[FAILURES-1000.md](FAILURES-1000.md)).
+
+| Pathway | IMP ranges |
+| --- | --- |
+| 1 Board hardware | 361–420 (pieces), 931, 940, 948, 949, 957, 958 |
+| 2 Sound | 671–720 (audio), 899–901, 910 |
+| 3 Balance and difficulty | 291–360 (missions), 421–470 (solo/bots), 771–810 (score), 992 |
+| 4 Content | 81–150 (upgrades), 151–220 (enemies), 221–290 (bosses), 988–990 |
+| 5 Platforms | 952–955, 966, 979, 993 |
+| 6 Publishing | 995–1000, release gates 967–970 |
+| Progression and saves | 721–770 |
+| Modes and replayability | 811–860 |
+| Onboarding | 861–890 |
+| Accessibility | 891–930, 969 |
+| Performance and reliability | 931–970 |
+| Code, tests and tooling | 971–1000 |

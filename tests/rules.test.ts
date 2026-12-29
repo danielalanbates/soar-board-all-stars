@@ -111,10 +111,13 @@ test('a crate drifts toward a ship but must still be flown to', () => {
 
 test('lifting a Piece and setting it back drops a smart bomb', () => {
   const w = solo();
+  // A bomb is kept when the sky is empty, so give the gesture a target.
+  target(w);
   const piece = at(960, 900, { piece: true });
   run(w, 0.5, piece);
   run(w, 0.3, { ...piece, present: false });
   w.step(1 / 60, [piece]);
+  run(w, 0.3, piece); // the bomb warns for a beat before it spends
   assert.equal(w.ships[0].loadout.bombs, 1);
 });
 

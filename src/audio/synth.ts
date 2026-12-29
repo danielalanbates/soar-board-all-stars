@@ -157,14 +157,14 @@ function explosion(seed: number, size: number, seconds: number): Buf {
 
 /** Engine note built from a firing frequency and its harmonics, shaken by propeller blades. */
 function propLoop(seed: number): Buf {
+  // A soft prop wash, not a tonal drone: chopped air with no saw fundamental,
+  // so the loop can sit under a fight without humming like a drill.
   const length = 2.25;
-  const base = 92;
-  const saw = tone(length, (t) => base + Math.sin(t * TAU * 1.5) * 1.2, 'saw');
-  const second = tone(length, base * 1.5 + 0.7, 'saw');
-  const blades = (t: number) => 0.62 + 0.38 * Math.abs(Math.sin(t * Math.PI * 31));
-  const exhaust = filter(noise(length, seed), 'band', 420, 0.8);
-  const out = mix(length, [saw, 0.5], [second, 0.22], [exhaust, 0.9]);
-  return finish(loop(env(filter(out, 'low', 900), blades)), 0.7, 0, false);
+  const blades = (t: number) => 0.55 + 0.45 * Math.abs(Math.sin(t * Math.PI * 9));
+  const air = filter(noise(length, seed), 'band', 480, 0.7);
+  const exhaust = filter(noise(length, seed + 5), 'low', 320);
+  const out = mix(length, [air, 1], [exhaust, 0.5]);
+  return finish(loop(env(filter(out, 'low', 750), blades)), 0.5, 0, false);
 }
 
 function jetLoop(seed: number): Buf {
@@ -298,7 +298,75 @@ export const SOUNDS = {
     return finish(env(filter(filter(horn, 'low', 2100), 'high', 250), (t) => Math.min(1, t / 0.05) * Math.min(1, (3.2 - t) / 0.3)), 0.55, 1.5);
   },
   tick: () => finish(metal(0.07, [1900, 2850], 0.014), 0.35),
+  zap: () => finish(mix(0.3, [filter(env(tone(0.3, (t) => 1500 * Math.exp(-t * 6) + 200, 'saw'), decay(0.1)), 'low', 3000), 0.7], [env(filter(noise(0.12, 103), 'high', 2500), decay(0.05)), 0.9]), 0.5),
   join: () => finish(mix(0.6, [metal(0.4, [659, 1318], 0.16), 0.6], [metal(0.45, [988, 1976], 0.18), 0.6, 0.11]), 0.55),
+  padLeave: () => finish(mix(0.16, [env(tone(0.14, (t) => 420 * Math.exp(-t * 9) + 120), decay(0.04)), 0.7], [metal(0.12, [960, 1420], 0.025), 0.45]), 0.45),
+  customize: () => {
+    const snick = metal(0.09, [2150, 3240], 0.018);
+    const chirp = env(tone(0.09, (t) => 740 + t * 2800), decay(0.028, 0.001));
+    return finish(mix(0.15, [snick, 0.7], [chirp, 0.65, 0.02]), 0.55);
+  },
+  hangarPick: () => {
+    const wrench = env(filter(noise(0.05, 229), 'band', 2600, 2.5), decay(0.012, 0.0005));
+    const lock = metal(0.28, [587, 1175, 1760], 0.09);
+    const ring = metal(0.48, [880, 1760], 0.16);
+    return finish(mix(0.62, [wrench, 1.4], [lock, 0.75, 0.04], [ring, 0.65, 0.12]), 0.7);
+  },
+  flakFire: () => {
+    const thump = env(tone(0.26, (t) => 115 * Math.exp(-t * 11) + 42), decay(0.075, 0.001));
+    const breech = env(filter(noise(0.18, 233), 'band', 620, 0.8), decay(0.045, 0.001));
+    const clink = metal(0.12, [1980, 3140], 0.028);
+    return finish(mix(0.28, [thump, 1.3], [breech, 1.6], [clink, 0.35, 0.03]), 0.85, 1.5);
+  },
+  flakBurst: () => {
+    const snap = env(filter(noise(0.07, 239), 'high', 1900), decay(0.014, 0.0004));
+    const scatter = env(filter(noise(0.32, 241), 'band', (t) => 1900 - t * 2400, 0.85), decay(0.08, 0.002));
+    return finish(mix(0.35, [snap, 1.1], [scatter, 1.5]), 0.82, 1.4);
+  },
+  novaPulse: () => {
+    const sweep = env(tone(0.55, (t) => 420 * Math.exp(-t * 4.5) + 48, 'saw'), decay(0.18, 0.003));
+    const shimmer = metal(0.55, [740, 1110, 1660], 0.14);
+    const air = env(filter(noise(0.45, 251), 'band', 900, 0.7), decay(0.12, 0.005));
+    return finish(mix(0.6, [filter(sweep, 'low', 1400), 0.9], [shimmer, 0.55], [air, 0.9]), 0.8, 1.3);
+  },
+  shieldFull: () => finish(mix(0.45, [metal(0.35, [659, 1318], 0.12), 0.65], [metal(0.4, [988, 1976], 0.15), 0.7, 0.08]), 0.55),
+  intercept: () => finish(mix(0.18, [env(filter(noise(0.14, 257), 'band', 2800, 1.5), decay(0.03, 0.0008)), 1.4], [metal(0.12, [2400, 3900], 0.022), 0.5]), 0.6),
+  graze: () => {
+    const shape = (t: number) => Math.exp(-(((t - 0.075) / 0.038) ** 2));
+    const whiz = env(filter(noise(0.18, 263), 'band', (t) => 750 + 3800 * shape(t), 1.4), shape);
+    const tick = env(tone(0.12, (t) => 1600 - t * 6500), (t) => shape(t) * 0.45);
+    return finish(mix(0.18, [whiz, 2.2], [tick, 0.6]), 0.62);
+  },
+  bombWarn: () => {
+    const beep = (at: number, freq: number) => [env(tone(0.06, freq, 'square'), decay(0.018, 0.001)), 0.45, at] as [Buf, number, number];
+    const latch = env(filter(noise(0.08, 269), 'band', 1800, 2), decay(0.018, 0.001));
+    return finish(mix(0.22, beep(0, 1180), beep(0.075, 1520), [latch, 0.9, 0.01]), 0.58);
+  },
+  playerDown: () => {
+    const turbine = env(tone(0.85, (t) => 560 * Math.exp(-t * 3.4) + 55, 'saw'), decay(0.28, 0.003));
+    const crack = env(filter(noise(0.14, 271), 'high', 1600), decay(0.025, 0.0005));
+    const boom = explosion(277, 1.8, 1.4);
+    return finish(mix(1.4, [filter(turbine, 'low', 1800), 0.7], [crack, 1.2], [boom, 1.3, 0.06]), 0.94, 1.5);
+  },
+  revive: () => {
+    const dock = env(tone(0.18, (t) => 180 * Math.exp(-t * 10) + 70), decay(0.05, 0.001));
+    const spool = env(tone(0.55, (t) => 260 + t * 720, 'saw'), (t) => Math.sin((Math.PI * t) / 0.55));
+    const chord = mix(0.6, [metal(0.55, [523, 1046], 0.2), 0.6], [metal(0.55, [784, 1568], 0.2), 0.6, 0.08]);
+    return finish(mix(0.7, [dock, 0.9], [filter(spool, 'low', 1700), 0.35], [chord, 0.85, 0.08]), 0.72);
+  },
+  bossPhase: () => {
+    const shear = env(filter(noise(0.45, 281), 'band', (t) => 2200 - t * 2800, 1.1), decay(0.14, 0.002));
+    const horn = env(filter(tone(0.9, (t) => (t < 0.42 ? 311 : 277), 'saw'), 'low', 1400), decay(0.35, 0.01));
+    return finish(mix(1.0, [shear, 1.3], [horn, 0.85, 0.08], [metal(0.6, [440, 712, 1180], 0.16), 0.6]), 0.78, 1.3);
+  },
+  bossDown: () => {
+    const blast = explosion(283, 3.2, 3.6);
+    const secondary = explosion(293, 2.0, 2.4);
+    const groan = env(filter(tone(1.6, (t) => 140 - t * 48, 'saw'), 'low', 500), decay(0.65, 0.03));
+    return finish(mix(3.8, [blast, 1.1], [secondary, 0.85, 0.38], [groan, 0.7, 0.12]), 0.96, 1.5);
+  },
+  perfectWave: () => finish(mix(0.8, [metal(0.5, [523, 1046], 0.16), 0.5], [metal(0.5, [659, 1318], 0.16), 0.55, 0.07], [metal(0.55, [784, 1568], 0.2), 0.6, 0.14], [metal(0.65, [1046, 2092], 0.24), 0.65, 0.22]), 0.65),
+  achievement: () => finish(mix(0.9, [metal(0.5, [784, 1568], 0.18), 0.55], [metal(0.5, [988, 1976], 0.18), 0.6, 0.08], [metal(0.7, [1175, 2350], 0.24), 0.65, 0.16], [metal(0.8, [1568, 3136], 0.28), 0.7, 0.24]), 0.7),
   fanfare: () => brass([[392, 0, 0.16], [392, 0.2, 0.16], [392, 0.4, 0.16], [523, 0.62, 0.5], [659, 1.18, 0.24], [784, 1.46, 1.1], [523, 1.46, 1.1], [392, 1.46, 1.1]], 2.8),
   defeat: () => brass([[392, 0, 0.45], [370, 0.5, 0.45], [349, 1, 0.45], [294, 1.55, 1.3], [147, 1.55, 1.3]], 3.1),
 } satisfies Record<string, () => Float32Array>;

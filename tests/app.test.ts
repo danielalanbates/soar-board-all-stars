@@ -60,7 +60,7 @@ test('a new arrow joins even when tracking flickers while it is set down', () =>
 
 test('a Piece settling on a pad through a flicker still claims it', () => {
   const { input, run, click } = make();
-  click(960, 720);
+  click(960, 632);
   run(0.1);
   assert.equal((input as unknown as { seats: Map<number, unknown> }).seats.size, 0);
   input.setPieces([piece(5, 240, 510)]);
@@ -89,12 +89,36 @@ test('an arrow lying under Resume does not press it when the console menu closes
 
 test('clicking a second pad with the mouse moves its pilot instead of adding one it cannot fly', () => {
   const { app, input, run, click } = make();
-  click(960, 720);
+  click(960, 632);
   run(0.1);
   assert.equal(app.screen, 'lobby');
   click(240, 510);
   click(1200, 510);
   assert.deepEqual([...input.seats.values()].map((s) => [s.slot, s.source]), [[2, 'mouse']]);
+});
+
+test('a huge frame gap cannot spiral: simulation time is capped per frame', () => {
+  const { app } = flying(960, 900);
+  const before = app.world!.time;
+  app.frame(30);
+  app.frame(30);
+  const advanced = app.world!.time - before;
+  assert.ok(advanced > 0 && advanced < 1, `advanced ${advanced.toFixed(2)}s of sim for 60s of wall time`);
+});
+
+test('fifty system pause cycles keep every seat', () => {
+  const { app, input, run } = flying(400, 800);
+  for (let i = 0; i < 50; i++) {
+    app.systemPause();
+    run(0.2);
+    app.systemResume();
+    run(0.2);
+  }
+  assert.equal(input.claimed(1)?.slot, 0, 'the arrow still owns its seat after 50 pause cycles');
+  assert.equal(app.screen, 'paused', 'the game waits on the pause menu, like the real return flow');
+  (app as unknown as { pauseResult(r: { action: string }): void }).pauseResult({ action: 'resume' });
+  run(1);
+  assert.equal(app.screen, 'play');
 });
 
 test('the wheel turns the mouse pilot within the same limits as a Piece', () => {
@@ -103,7 +127,9 @@ test('the wheel turns the mouse pilot within the same limits as a Piece', () => 
   input.wheel(20);
   assert.ok(Math.abs(input.seats.get(0)!.aim - 0.05) < 1e-9);
   for (let i = 0; i < 40; i++) input.wheel(100);
-  assert.equal(input.seats.get(0)!.aim, 0.8);
+  // Forty hard flicks spin past a full turn: aim wraps the circle instead of
+  // stopping at the old 0.8 radian cone.
+  assert.ok(Math.abs(input.seats.get(0)!.aim - (0.05 + 40 * 0.15 - Math.PI * 2)) < 1e-6, 'wheel aim wraps through 360 degrees');
 });
 
 test('leaving the preview gives the player their own campaign back', () => {
@@ -143,6 +169,6 @@ test('a fully upgraded pilot does not hold up the next mission', () => {
   run(2);
   assert.equal(app.screen, 'hangar');
   (app as unknown as { pick(slot: number, key: string): void }).pick(0, (app as unknown as { offers: Map<number, string[]> }).offers.get(0)![0]);
-  run(2.5);
+  run(3.5); // the hangar counts down three visible seconds before launching
   assert.equal(app.screen, 'intro');
 });

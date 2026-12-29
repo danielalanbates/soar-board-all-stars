@@ -76,11 +76,13 @@ export const SONGS: Record<TrackName, Song> = {
     bass: 'r.ror.ror.ror.ro', arp: '0121012101210121', pad: 0.7,
   },
   boss: {
-    bpm: 164, root: 50, scale: [0, 1, 3, 5, 7, 8, 10], chords: [0, 1, 0, 1, 0, 5, 1, 0],
+    // Deliberately unlike every level tune: faster, minor-phrygian, a driving
+    // sixteenth bass and a relentless arp, so a boss encounter is unmistakable.
+    bpm: 178, root: 50, scale: [0, 1, 3, 5, 7, 8, 10], chords: [0, 1, 0, 1, 0, 5, 1, 0],
     a: ['0:2 -:2 0:2 -:2 4:4 2:4', '0:2 -:2 0:2 -:2 5:8', '7:4 4:4 2:4 1:4', '0:8 -:8'],
     b: ['7:2 7:2 8:2 7:2 4:8', '7:2 7:2 8:2 7:2 11:8', '9:4 7:4 5:4 4:4', '4:4 2:4 0:8'],
-    kick: 'x.x...x.x.x...x.', snare: '....x.......x...', hat: 'x.x.x.x.x.x.x.x.',
-    bass: 'rrrrrrrrrrrrrrrr', arp: '', pad: 0.5,
+    kick: 'x.x.x.x.x.x.x.x.', snare: '....x.......x..x', hat: 'xxxxxxxxxxxxxxxx',
+    bass: 'rorororororororo', arp: '0303030303030303', pad: 0.35,
   },
 };
 
